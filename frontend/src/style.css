@@ -1,9 +1,68 @@
-:root { font-family: system-ui, sans-serif; color: #193c2d; background: #f5f7f2; line-height: 1.6; }
-body { margin: 0; }
-main { max-width: 760px; margin: 8vh auto; padding: 32px; }
-.label { font-weight: 700; letter-spacing: .04em; }
-h1 { font-size: clamp(2rem, 6vw, 3.8rem); line-height: 1.1; margin-bottom: 20px; }
-.intro { font-size: 1.25rem; color: #496451; }
-section { background: white; border: 1px solid #d9e2d6; border-radius: 16px; padding: 24px; margin: 32px 0; }
-h2 { margin-top: 0; font-size: 1.2rem; }
-footer { color: #496451; font-size: .9rem; }
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --agro-primary: #2E7D32;
+  --agro-primary-dark: #1B5E20;
+  --agro-bg: #F6F8F5;
+  --agro-surface: #FFFFFF;
+  --agro-ink: #1F2A24;
+  --agro-muted: #5B6B61;
+  --agro-border: #D5DDD3;
+  --agro-warn: #8A5300;
+  --agro-warn-bg: #FFF3D6;
+  --agro-error: #C62828;
+  --agro-error-bg: #FDECEC;
+  --agro-info: #1565C0;
+  --agro-info-bg: #E8F1FB;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--agro-bg);
+    color: var(--agro-ink);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--agro-bg);
+    color: var(--agro-ink);
+    overflow-x: hidden;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--agro-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .agro-card {
+    @apply bg-agro-surface border border-agro-border rounded-agro shadow-sm;
+  }
+
+  .agro-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 min-h-touch px-5 py-2.5 rounded-agro bg-agro-primary text-white font-semibold transition-colors hover:bg-agro-primary-dark disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .agro-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 min-h-touch px-4 py-2.5 rounded-agro bg-agro-surface text-agro-ink border border-agro-border font-medium transition-colors hover:bg-agro-bg disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .agro-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 min-h-touch px-4 py-2.5 rounded-agro bg-agro-error text-white font-semibold transition-colors hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .agro-input {
+    @apply w-full min-h-touch px-3.5 py-2.5 rounded-agro border border-agro-border bg-agro-surface text-agro-ink placeholder:text-agro-muted;
+  }
+}

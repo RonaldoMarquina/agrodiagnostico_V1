@@ -22,7 +22,7 @@ El sistema SHALL exigir una sesión de usuario autenticada válida mediante toke
 - **THEN** el sistema responde `429` con el envelope de error estándar sin invocar al proveedor ni emitir acción
 
 ### Requirement: Navegación controlada y registro cerrado de intenciones
-El sistema SHALL mantener un registro cerrado `intent -> target -> roles -> availability` y emitir acciones `{"type": "NAVIGATE", "target": "<TARGET>"}` únicamente cuando la salida del proveedor valide contra el esquema interno cerrado, corresponda a un intent de navegación habilitado y el usuario tenga autorización efectiva. Navegar SHALL NOT ejecutar mutaciones ni operaciones de negocio (como crear diagnósticos, modificar perfil o alterar catálogo). Destinos diferidos o no publicados (`OPEN_AUDIT`, `OPEN_MONITORING`) SHALL permanecer marcados como no disponibles y nunca SHALL emitir una acción ejecutable.
+El sistema SHALL mantener un registro cerrado `intent -> target -> roles -> availability` y emitir acciones `{"type": "NAVIGATE", "target": "<TARGET>"}` únicamente cuando la salida del proveedor valide contra el esquema interno cerrado, corresponda a un intent de navegación habilitado y el usuario tenga autorización efectiva. Navegar SHALL NOT ejecutar mutaciones ni operaciones de negocio (como crear diagnósticos, modificar perfil o alterar catálogo). Con las capacidades backend de auditoría y monitoreo publicadas, los destinos administrativos `OPEN_AUDIT -> AUDIT` y `OPEN_MONITORING -> MONITORING` SHALL permanecer habilitados exclusivamente para el rol `ADMIN`, mientras cualquier destino marcado como no disponible o diferido en el registro SHALL continuar sin emitir acciones ejecutables (`action = null`).
 
 #### Scenario: Navegación autorizada para usuario estándar
 - **WHEN** un usuario autenticado con rol `USER` envía «Llévame a mi historial», «Quiero hacer un nuevo diagnóstico» o «Quiero modificar mi perfil»
@@ -32,8 +32,12 @@ El sistema SHALL mantener un registro cerrado `intent -> target -> roles -> avai
 - **WHEN** un usuario autenticado con rol `ADMIN` solicita gestión de usuarios, catálogo fitosanitario, recomendaciones o supervisión de diagnósticos
 - **THEN** el sistema responde `200` con `status = "SUCCESS"`, el intent administrativo normalizado y el target autorizado correspondiente
 
+#### Scenario: Navegación administrativa de auditoría y monitoreo habilitada para ADMIN
+- **WHEN** un usuario autenticado con rol `ADMIN` solicita abrir auditoría («Abre auditoría») o monitoreo operativo («Muéstrame el estado del sistema»)
+- **THEN** el sistema responde `200` con `status = "SUCCESS"`, el intent `OPEN_AUDIT` o `OPEN_MONITORING` y `action = {"type": "NAVIGATE", "target": "AUDIT"}` o `{"type": "NAVIGATE", "target": "MONITORING"}`, manteniendo `403` si un usuario con rol `USER` solicita cualquiera de esos intents
+
 #### Scenario: Destino administrativo diferido o no disponible
-- **WHEN** un usuario con rol `ADMIN` solicita auditoría (`OPEN_AUDIT`) o monitoreo (`OPEN_MONITORING`) mientras sus capacidades siguen diferidas
+- **WHEN** el registro marca algún destino como no disponible en tiempo de ejecución o configuración
 - **THEN** el sistema no emite ninguna acción ejecutable (`action = null`) y devuelve una respuesta segura indicando indisponibilidad o ausencia del destino
 
 #### Scenario: Solicitud ambigua o salida inválida del proveedor
@@ -83,3 +87,14 @@ El sistema SHALL NOT conectar el servicio del asistente a las bases de datos, br
 #### Scenario: Observabilidad sin fuga de datos sensibles
 - **WHEN** se procesa una solicitud exitosa o fallida del asistente
 - **THEN** los logs estructurados contienen únicamente `correlation_id`, rol, intent normalizado, decisión, latencia y clase de error, excluyendo el texto del usuario, tokens JWT, `GEMINI_API_KEY` y la salida cruda del proveedor
+
+### Requirement: Widget conversacional cliente con guardas RBAC y degradación limpia (AT-20)
+El cliente web SHALL exponer el asistente conversacional como un botón y panel flotante accesible exclusivamente para usuarios autenticados, consumiendo `POST /api/v1/assistant/messages` con el formato cerrado `{ "message": "..." }` sin persistir historiales en almacenamiento local ni adjuntar tokens o secretos en el texto. Cuando el servidor responda `status = "SUCCESS"` con una acción `{"type": "NAVIGATE", "target": "<TARGET>"}`, el cliente SHALL resolver `<TARGET>` únicamente contra una tabla cerrada de rutas internas válidas de la SPA y SHALL verificar en cliente que el rol efectivo del usuario (`USER` o `ADMIN`) esté autorizado para ese destino antes de navegar, sin ejecutar nunca mutaciones de negocio ni navegar a URLs externas. Ante respuestas `503 ASSISTANT_UNAVAILABLE`, `429`, `504` o fallos de red, el widget SHALL mostrar un mensaje en español claro indicando la indisponibilidad temporal y SHALL mantener completamente operativa la navegación manual y el resto de la aplicación.
+
+#### Scenario: Navegación controlada y guarda de rol en cliente
+- **WHEN** un usuario autenticado abre el widget del asistente, envía una solicitud de navegación y recibe `action = {"type": "NAVIGATE", "target": "HISTORY"}` (para `USER`/`ADMIN`) o `target: "AUDIT"` (solo `ADMIN`)
+- **THEN** el cliente navega a la ruta SPA correspondiente (`/historial` o `/admin/auditoria`) únicamente si el target pertenece al mapa cerrado y coincide con el rol efectivo de la sesión, rechazando cualquier target desconocido, URL externa o destino administrativo si el usuario es `USER`
+
+#### Scenario: Degradación limpia ante extensión inactiva o límite de tasa
+- **WHEN** el perfil `--profile assistant` está desactivado o el servidor responde `503 ASSISTANT_UNAVAILABLE`, `429` o `504` a un mensaje enviado desde el widget
+- **THEN** el panel muestra el aviso degradado en español sin bloquear la pantalla subyacente y el usuario puede cerrar el widget (`Escape` o botón de cierre) y continuar usando todas las rutas manuales del sistema

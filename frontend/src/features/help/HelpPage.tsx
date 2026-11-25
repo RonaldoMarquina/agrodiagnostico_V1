@@ -1,0 +1,236 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowUpRight,
+  Camera,
+  CheckCircle2,
+  ChevronDown,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
+import type { DiagnosisStatus } from '../../shared/api/types';
+import { StatusBadge } from '../../shared/ui/StatusBadge';
+
+interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  keywords: string;
+  showStatuses?: boolean;
+}
+
+const FAQ_ITEMS: FaqItem[] = [
+  {
+    id: 'photo-guide',
+    question: '¿Cómo tomo una buena fotografía de una hoja de papa?',
+    answer:
+      'Enfoca una sola hoja de papa afectada con luz natural uniforme, evitando sombras fuertes, contraluz o movimiento. Usa formatos JPG, PNG o WebP de hasta 10 MB. El formato HEIC/HEIF aún no está habilitado en el servidor.',
+    keywords: 'foto fotografia camara luz enfoque jpg png webp heic tamano 10 mb papa',
+  },
+  {
+    id: 'official-statuses',
+    question: '¿Qué significa cada estado oficial del diagnóstico?',
+    answer:
+      'Cada solicitud recorre estados verificados para que sepas en qué punto está tu análisis sin resultados ambiguos.',
+    keywords: 'estados pendiente procesando completado no concluyente fallido cancelado',
+    showStatuses: true,
+  },
+  {
+    id: 'inconclusive',
+    question: '¿Qué significa un resultado NO CONCLUYENTE?',
+    answer:
+      'Significa que el sistema prefirió no forzar una enfermedad porque la confianza fue insuficiente (LOW_CONFIDENCE), la imagen no tuvo calidad adecuada (BAD_IMAGE), el cultivo no corresponde a papa en esta versión (UNSUPPORTED_CROP) o la inferencia real aún no está autorizada. Te sugerimos tomar otra fotografía con mejor foco y consultar a un profesional agronómico.',
+    keywords: 'no concluyente low_confidence bad_image unsupported_crop confianza',
+  },
+  {
+    id: 'clinical-scope',
+    question: '¿Qué cultivos cubre hoy y reemplaza a un ingeniero agrónomo?',
+    answer:
+      'En esta versión V1 el enfoque activo está dedicado al cultivo de papa; maíz y otros cultivos podrán incorporarse más adelante una vez validados. AgroDiagnóstico es una herramienta de apoyo orientativo basada en un catálogo revisado y nunca sustituye la inspección en campo ni las dosis prescritas por un profesional agronómico.',
+    keywords: 'agronomo profesional medico certeza tratamiento dosis alcance papa maiz cultivos',
+  },
+  {
+    id: 'offline-queue',
+    question: '¿Qué ocurre si pierdo conexión al enviar una fotografía?',
+    answer:
+      'Si falla el envío por falta de conectividad, te preguntaremos antes de guardar una copia temporal en este dispositivo (sin contraseñas ni tokens). Podrás reintentar cuando abras nuevamente la aplicación reutilizando la misma clave idempotente para no duplicar diagnósticos. Los archivos locales se purgan al enviarse, al cerrar sesión o tras 24 horas.',
+    keywords: 'conexion offline internet cola indexeddb idempotente 24 horas',
+  },
+  {
+    id: 'privacy',
+    question: '¿Cómo se protegen mis fotografías y mi cuenta?',
+    answer:
+      'Tus fotografías se almacenan de forma privada y solo pueden consultarse con tu sesión autenticada (o por un administrador mediante acceso auditado). Puedes quitar registros de tu historial cuando desees y tus imágenes no se usan automáticamente para entrenar modelos.',
+    keywords: 'privacidad seguridad fotos entrenar historial eliminar auditoria',
+  },
+];
+
+const STATUS_DESCRIPTIONS: { status: DiagnosisStatus; text: string }[] = [
+  { status: 'PENDIENTE', text: 'Fotografía recibida y en espera de turno.' },
+  { status: 'PROCESANDO', text: 'Análisis en curso sobre la fotografía.' },
+  { status: 'COMPLETADO', text: 'Resultado orientativo publicado con guía del catálogo.' },
+  { status: 'NO_CONCLUYENTE', text: 'Sin clasificación forzada; se muestra motivo y consejos.' },
+  { status: 'FALLIDO', text: 'No se pudo completar el procesamiento técnico.' },
+  { status: 'CANCELADO', text: 'Solicitud cancelada antes de comenzar el análisis.' },
+];
+
+export function HelpPage() {
+  const [query, setQuery] = useState('');
+  const [openId, setOpenId] = useState<string>('photo-guide');
+
+  const filteredFaqs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return FAQ_ITEMS;
+    return FAQ_ITEMS.filter(
+      (item) =>
+        item.question.toLowerCase().includes(q) ||
+        item.answer.toLowerCase().includes(q) ||
+        item.keywords.includes(q),
+    );
+  }, [query]);
+
+  return (
+    <section aria-labelledby="help-heading" className="space-y-6">
+      {/* Encabezado y buscador inspirados en la referencia Support */}
+      <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
+        <div className="space-y-1">
+          <h1 id="help-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
+            Centro de ayuda
+          </h1>
+          <p className="text-sm sm:text-base text-agro-muted">
+            Guía fotográfica para campo, explicación de estados oficiales, privacidad y alcance de
+            AgroDiagnóstico V1.
+          </p>
+        </div>
+
+        <div className="relative">
+          <Search
+            className="h-5 w-5 text-agro-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <label htmlFor="help-search" className="sr-only">
+            Buscar en preguntas frecuentes y guía
+          </label>
+          <input
+            id="help-search"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar sobre fotografías, estados, sin conexión o privacidad..."
+            className="w-full min-h-touch pl-11 pr-4 py-2.5 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink placeholder:text-agro-muted focus:bg-agro-surface focus:border-agro-primary"
+          />
+        </div>
+      </div>
+
+      {/* Dos columnas: Acordeón FAQ a la izquierda + Guía rápida y alcance a la derecha */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 space-y-3">
+          <h2 className="text-lg font-bold text-agro-ink">Preguntas frecuentes</h2>
+
+          {filteredFaqs.length === 0 ? (
+            <div className="rounded-2xl bg-agro-surface border border-agro-border p-6 text-center space-y-2">
+              <p className="font-semibold text-agro-ink">No encontramos temas para «{query}»</p>
+              <p className="text-sm text-agro-muted">
+                Prueba buscando palabras como «foto», «estados», «no concluyente» o «privacidad».
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredFaqs.map((item) => {
+                const isOpen = openId === item.id;
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden"
+                  >
+                    <h3>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={`faq-panel-${item.id}`}
+                        onClick={() => setOpenId(isOpen ? '' : item.id)}
+                        className="w-full px-5 py-4 min-h-[56px] text-left flex items-center justify-between gap-3 font-semibold text-sm sm:text-base text-agro-ink hover:bg-agro-bg/50 transition-colors"
+                      >
+                        <span>{item.question}</span>
+                        <ChevronDown
+                          className={`h-5 w-5 shrink-0 text-agro-muted transition-transform ${
+                            isOpen ? 'rotate-180 text-agro-primary' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </h3>
+                    {isOpen ? (
+                      <div
+                        id={`faq-panel-${item.id}`}
+                        className="px-5 pb-5 pt-1 text-sm text-agro-muted leading-relaxed space-y-3 border-t border-agro-border/50"
+                      >
+                        <p>{item.answer}</p>
+                        {item.showStatuses ? (
+                          <ul className="space-y-2 pt-1">
+                            {STATUS_DESCRIPTIONS.map(({ status, text }) => (
+                              <li
+                                key={status}
+                                className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs sm:text-sm"
+                              >
+                                <StatusBadge status={status} />
+                                <span className="text-agro-ink">{text}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Columna derecha: Lista rápida y acciones */}
+        <div className="lg:col-span-5 space-y-4">
+          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
+            <h2 className="text-base font-bold text-agro-ink">Lista rápida antes de fotografiar</h2>
+            <ul className="space-y-2.5 text-sm text-agro-muted">
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Limpia el lente y enfoca una sola hoja de papa.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Usa luz natural pareja; evita flash directo y sombras duras.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Guarda la foto en JPG, PNG o WebP (hasta 10 MB).</span>
+              </li>
+            </ul>
+
+            <div className="pt-2 flex flex-wrap gap-2.5">
+              <Link to="/diagnosticos/nuevo" className="agro-btn-primary rounded-full text-sm">
+                <Camera className="h-4 w-4" aria-hidden="true" />
+                <span>Nuevo diagnóstico</span>
+              </Link>
+              <Link to="/cuenta" className="agro-btn-secondary rounded-full text-sm">
+                <span>Ir a Mi cuenta</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </article>
+
+          <article className="rounded-2xl bg-agro-primary-soft/60 border border-agro-primary/20 p-5 flex items-start gap-3">
+            <ShieldCheck className="h-5 w-5 text-agro-primary-dark shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold text-agro-primary-dark">Apoyo orientativo, no diagnóstico clínico</p>
+              <p className="text-agro-muted text-xs sm:text-sm leading-relaxed">
+                Ante pérdida rápida del cultivo o antes de aplicar agroquímicos, confirma siempre en
+                campo con un profesional agronómico autorizado.
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
