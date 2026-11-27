@@ -7,11 +7,19 @@ Proporciona registro público de cuentas de usuario, autenticación segura con A
 ## Requirements
 
 ### Requirement: Registro público de usuarios
-El sistema SHALL permitir el registro de nuevos usuarios asignando de forma predeterminada el rol `USER`. La solicitud SHALL requerir un correo electrónico válido, una contraseña de entre 12 y 128 caracteres y un nombre visible (`display_name`). Si la solicitud incluye un rol u otros campos no permitidos, el sistema SHALL rechazarla con código 400. Si el correo electrónico ya se encuentra registrado, el sistema SHALL responder con código 409 y mensaje genérico `ACCOUNT_UNAVAILABLE` sin revelar la existencia previa de la cuenta. El registro exitoso SHALL responder con código 201 y el perfil creado, sin iniciar sesión automáticamente.
+El sistema SHALL permitir el registro de nuevos usuarios asignando de forma predeterminada el rol `USER`. La solicitud SHALL requerir un correo electrónico válido, una contraseña de entre 12 y 128 caracteres y un nombre visible (`display_name`), y SHALL aceptar opcionalmente un número de teléfono (`phone_number`, omitible o `null`) normalizado en formato internacional E.164 (`^\+[1-9]\d{7,14}$`). Si la solicitud incluye un rol, campos no permitidos o un `phone_number` con formato inválido, el sistema SHALL rechazarla con código 400 (`INVALID_REQUEST`). Si el correo electrónico o el `phone_number` ya se encuentran registrados en otra cuenta, el sistema SHALL responder con código 409 y mensaje genérico `ACCOUNT_UNAVAILABLE` sin revelar qué dato provocó la colisión ni la existencia previa de la cuenta. El registro exitoso SHALL responder con código 201 y el perfil creado incluyendo `phone_number` y `phone_verified: false`, sin iniciar sesión automáticamente.
 
 #### Scenario: Registro exitoso
-- **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` con correo no registrado, contraseña válida y display_name
-- **THEN** el sistema persiste al usuario con rol `USER`, almacena la contraseña hasheada con Argon2id y responde 201 con los datos públicos del perfil sin tokens de sesión
+- **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` con correo no registrado, contraseña válida y `display_name` sin `phone_number`
+- **THEN** el sistema persiste al usuario con rol `USER`, `phone_number = NULL`, `phone_verified_at = NULL`, almacena la contraseña hasheada con Argon2id y responde 201 con los datos públicos del perfil (`phone_number: null`, `phone_verified: false`) sin tokens de sesión
+
+#### Scenario: Registro exitoso con teléfono E.164 opcional
+- **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` con correo no registrado, contraseña válida, `display_name` y `phone_number: "+51987654321"`
+- **THEN** el sistema valida el formato E.164, persiste el teléfono con `phone_verified_at = NULL` y responde 201 con `phone_number: "+51987654321"` y `phone_verified: false` sin habilitar recuperación ni mensajería no verificada
+
+#### Scenario: Formato de teléfono inválido en registro
+- **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` con un `phone_number` que no cumple E.164 (por ejemplo `"987654321"` sin prefijo `+` o con letras)
+- **THEN** el sistema rechaza la solicitud con código 400 y código de error `INVALID_REQUEST` sin crear el usuario
 
 #### Scenario: Intento de escalada de rol en registro
 - **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` incluyendo el campo `role: "ADMIN"`
@@ -20,6 +28,10 @@ El sistema SHALL permitir el registro de nuevos usuarios asignando de forma pred
 #### Scenario: Correo duplicado en registro
 - **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` con un correo electrónico previamente registrado
 - **THEN** el sistema responde 409 con el código `ACCOUNT_UNAVAILABLE` y mensaje neutro sin confirmar los datos de la cuenta existente
+
+#### Scenario: Teléfono duplicado en registro sin enumeración
+- **WHEN** un cliente envía una solicitud POST a `/api/v1/auth/register` con un `phone_number` previamente registrado en otra cuenta
+- **THEN** el sistema responde 409 con el mismo código `ACCOUNT_UNAVAILABLE` y mensaje neutro sin confirmar si la colisión fue por correo o por teléfono ni exponer datos de la cuenta existente
 
 ### Requirement: Autenticación segura de usuarios (Login)
 El sistema SHALL autenticar a usuarios existentes mediante correo electrónico y contraseña verificados con Argon2id. Si la cuenta está bloqueada o las credenciales no coinciden, el sistema SHALL retornar código 401 genérico sin distinguir entre usuario inexistente o contraseña incorrecta. La solicitud SHALL validar el encabezado `Origin` contra la lista de orígenes permitidos. Ante autenticación exitosa, el sistema SHALL emitir en el cuerpo JSON un token de acceso (`access_token`) con formato JWT firmado asimétricamente con Ed25519 (algoritmo EdDSA) con claims mínimos `sub`, `role`, `iss`, `aud`, `exp` (15 minutos), `iat` y `jti`. Asimismo, SHALL generar un refresh token aleatorio seguro (256 bits), almacenar en PostgreSQL únicamente su hash `SHA-256(refresh_token)` con un `family_id` único, e inyectar el valor real en la cookie `__Secure-agro_refresh` con atributos `HttpOnly`, `Secure`, `SameSite=Lax` y `Path=/api/v1/auth` junto a un token CSRF devuelto en el JSON.

@@ -35,9 +35,30 @@ async function runLogoutCleaners(): Promise<void> {
   }
 }
 
+export function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null;
+  }
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith('csrf_token=')) {
+      const rawValue = trimmed.slice('csrf_token='.length).trim();
+      if (!rawValue) return null;
+      try {
+        return decodeURIComponent(rawValue);
+      } catch {
+        return rawValue;
+      }
+    }
+  }
+  return null;
+}
+
 export interface AuthContextValue {
   user: ProfileResponse | null;
   isAuthenticated: boolean;
+  isBootstrapping: boolean;
   sessionNotice: string | null;
   clearSessionNotice: () => void;
   login: (email: string, password: string) => Promise<ProfileResponse>;
@@ -58,6 +79,9 @@ export function AuthProvider({
 }) {
   const api = useMemo(() => (client === httpClient ? authApi : createAuthApi(client)), [client]);
   const [user, setUser] = useState<ProfileResponse | null>(initialUser);
+  const [isBootstrapping, setIsBootstrapping] = useState<boolean>(
+    () => !initialUser && Boolean(readCsrfCookie()),
+  );
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -70,6 +94,48 @@ export function AuthProvider({
       client.setOnSessionExpired(undefined);
     };
   }, [client]);
+
+  // Restauración silenciosa de sesión tras F5 cuando existe cookie csrf_token (Double-Submit Cookie)
+  useEffect(() => {
+    if (initialUser) {
+      setIsBootstrapping(false);
+      return;
+    }
+    const csrfCookie = readCsrfCookie();
+    if (!csrfCookie) {
+      setIsBootstrapping(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsBootstrapping(true);
+
+    void (async () => {
+      try {
+        const restored = await client.bootstrapSession(csrfCookie);
+        if (!restored || cancelled) {
+          return;
+        }
+        const profile = await api.getProfile();
+        if (!cancelled) {
+          setUser(profile);
+        }
+      } catch {
+        if (!cancelled) {
+          client.clearSessionTokens();
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsBootstrapping(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [api, client, initialUser]);
 
   const clearSessionNotice = useCallback(() => {
     setSessionNotice(null);
@@ -125,13 +191,14 @@ export function AuthProvider({
     () => ({
       user,
       isAuthenticated: Boolean(user),
+      isBootstrapping,
       sessionNotice,
       clearSessionNotice,
       login,
       logout,
       refreshProfile,
     }),
-    [user, sessionNotice, clearSessionNotice, login, logout, refreshProfile],
+    [user, isBootstrapping, sessionNotice, clearSessionNotice, login, logout, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

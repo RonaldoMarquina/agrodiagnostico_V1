@@ -5,6 +5,8 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_correlation_id, validate_csrf, validate_origin
@@ -43,7 +45,7 @@ def ensure_utc(dt: datetime) -> datetime:
 
 
 def _set_auth_cookies(response: Response, raw_refresh_token: str, csrf_token: str) -> None:
-    # Set-Cookie: __Secure-agro_refresh
+    # Set-Cookie: __Secure-agro_refresh (HttpOnly strictly scoped to /api/v1/auth)
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=raw_refresh_token,
@@ -53,14 +55,24 @@ def _set_auth_cookies(response: Response, raw_refresh_token: str, csrf_token: st
         path="/api/v1/auth",
         max_age=REFRESH_TOKEN_EXPIRE_DAYS * 86400,
     )
-    # Set-Cookie: csrf_token
+    # Expire any legacy csrf_token cookie previously scoped to /api/v1/auth
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value="",
+        httponly=False,
+        secure=True,
+        samesite="lax",
+        path="/api/v1/auth",
+        max_age=0,
+    )
+    # Set-Cookie: csrf_token at Path=/ so the SPA can read it after F5 reload (Double-Submit Cookie)
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
         value=csrf_token,
         httponly=False,
         secure=True,
         samesite="lax",
-        path="/api/v1/auth",
+        path="/",
         max_age=REFRESH_TOKEN_EXPIRE_DAYS * 86400,
     )
 
@@ -84,6 +96,15 @@ def _clear_auth_cookies(response: Response) -> None:
         path="/api/v1/auth",
         max_age=0,
     )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value="",
+        httponly=False,
+        secure=True,
+        samesite="lax",
+        path="/",
+        max_age=0,
+    )
 
 
 @router.post(
@@ -98,13 +119,20 @@ def register(
     db: Session = Depends(get_db),
 ):
     email_clean = payload.email.strip().lower()
-    existing = db.query(User).filter(User.email == email_clean).first()
+    phone_clean = payload.phone_number
+
+    collision_cond = (
+        or_(User.email == email_clean, User.phone_number == phone_clean)
+        if phone_clean is not None
+        else (User.email == email_clean)
+    )
+    existing = db.query(User).filter(collision_cond).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "ACCOUNT_UNAVAILABLE",
-                "message": "No se pudo registrar la cuenta con el correo proporcionado.",
+                "message": "No se pudo registrar la cuenta con los datos proporcionados.",
                 "correlation_id": str(correlation_id),
             },
         )
@@ -125,19 +153,34 @@ def register(
         email=email_clean,
         password_hash=pw_hash,
         display_name=payload.display_name.strip(),
+        phone_number=phone_clean,
+        phone_verified_at=None,
         role="USER",
         status="ACTIVE",
     )
-    db.add(user)
-    db.flush()
-    db.add(audit_entry(user_id=user.id, event_type="USER_REGISTERED", correlation_id=correlation_id))
-    db.commit()
+    try:
+        db.add(user)
+        db.flush()
+        db.add(audit_entry(user_id=user.id, event_type="USER_REGISTERED", correlation_id=correlation_id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ACCOUNT_UNAVAILABLE",
+                "message": "No se pudo registrar la cuenta con los datos proporcionados.",
+                "correlation_id": str(correlation_id),
+            },
+        )
     db.refresh(user)
 
     return ProfileResponse(
         id=user.id,
         email=user.email,
         display_name=user.display_name,
+        phone_number=user.phone_number,
+        phone_verified=user.phone_verified_at is not None,
         role=user.role,
         created_at=user.created_at.isoformat(),
     )

@@ -135,7 +135,9 @@ describe('Etapa 1 (2.1) — Registro (/registro)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Crear cuenta/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Ya existe una cuenta con ese correo.')).toBeVisible();
+      expect(
+        screen.getByText('No pudimos completar el registro con los datos ingresados.'),
+      ).toBeVisible();
     });
     expect(screen.getByRole('link', { name: /Ir a iniciar sesión/i })).toHaveAttribute(
       'href',

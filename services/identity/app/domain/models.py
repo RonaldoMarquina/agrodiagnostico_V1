@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     JSON,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
 
@@ -30,10 +31,22 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     display_name = Column(String(100), nullable=False)
+    phone_number = Column(String(20), nullable=True)
+    phone_verified_at = Column(DateTime(timezone=True), nullable=True)
     role = Column(String(20), nullable=False, default="USER")
     status = Column(String(20), nullable=False, default="ACTIVE")
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    __table_args__ = (
+        Index(
+            "uq_users_phone_number_not_null",
+            "phone_number",
+            unique=True,
+            postgresql_where=text("phone_number IS NOT NULL"),
+            sqlite_where=text("phone_number IS NOT NULL"),
+        ),
+    )
 
     refresh_sessions = relationship(
         "RefreshSession",

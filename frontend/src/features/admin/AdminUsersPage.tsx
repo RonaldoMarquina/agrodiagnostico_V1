@@ -349,6 +349,7 @@ export function AdminUsersPage({ client = httpClient }: { client?: AgroHttpClien
                       <th className="py-3.5 px-6">Usuario</th>
                       <th className="py-3.5 px-4">Estado</th>
                       <th className="py-3.5 px-4">Correo electrónico</th>
+                      <th className="py-3.5 px-4">Teléfono</th>
                       <th className="py-3.5 px-4">Rol</th>
                       <th className="py-3.5 px-4">Registro</th>
                       <th className="py-3.5 px-6 text-right">Acción</th>
@@ -391,6 +392,9 @@ export function AdminUsersPage({ client = httpClient }: { client?: AgroHttpClien
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-agro-muted">{item.email}</td>
+                          <td className="py-3.5 px-4 font-mono text-xs text-agro-muted">
+                            {item.phone_number ?? '—'}
+                          </td>
                           <td className="py-3.5 px-4">
                             <span className="inline-flex items-center gap-1 text-xs font-semibold text-agro-ink">
                               {item.role === 'ADMIN' ? (
@@ -467,6 +471,9 @@ export function AdminUsersPage({ client = httpClient }: { client?: AgroHttpClien
                             {item.display_name} {isSelf ? '(Tú)' : ''}
                           </p>
                           <p className="text-xs text-agro-muted truncate">{item.email}</p>
+                          <p className="text-xs font-mono text-agro-muted truncate">
+                            Tel: {item.phone_number ?? '—'}
+                          </p>
                         </div>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${

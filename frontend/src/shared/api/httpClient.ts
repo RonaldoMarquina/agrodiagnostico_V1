@@ -212,6 +212,58 @@ export class AgroHttpClient {
     return promise;
   }
 
+  /**
+   * Restaura sesión silenciosamente tras recarga completa (F5) usando la cookie
+   * HttpOnly __Secure-agro_refresh + X-CSRF-Token leído de document.cookie.
+   * Comparte el candado single-flight (refreshPromise) para evitar rotaciones
+   * duplicadas en React StrictMode y no dispara avisos de sesión vencida si falla.
+   */
+  async bootstrapSession(csrfTokenFromCookie: string): Promise<boolean> {
+    if (this.tokens?.accessToken) {
+      return true;
+    }
+    if (this.refreshPromise) {
+      return this.refreshPromise;
+    }
+    const cleanCsrf = csrfTokenFromCookie.trim();
+    if (!cleanCsrf) {
+      return false;
+    }
+
+    const promise = (async () => {
+      const correlationId = createUuid();
+      try {
+        const response = await fetch(`${this.baseUrl}/api/v1/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            Accept: 'application/json',
+            'X-Correlation-ID': correlationId,
+            'X-CSRF-Token': cleanCsrf,
+          },
+        });
+        if (!response.ok) {
+          this.clearSessionTokens();
+          return false;
+        }
+        const data = (await response.json()) as SessionResponse;
+        this.setSessionTokens({
+          accessToken: data.access_token,
+          csrfToken: data.csrf_token,
+        });
+        return true;
+      } catch {
+        this.clearSessionTokens();
+        return false;
+      }
+    })().finally(() => {
+      this.refreshPromise = null;
+    });
+
+    this.refreshPromise = promise;
+    return promise;
+  }
+
   async request<T>(path: string, options: HttpRequestOptions = {}): Promise<T> {
     const correlationId = options.correlationId ?? createUuid();
     const requestOptions: HttpRequestOptions = {

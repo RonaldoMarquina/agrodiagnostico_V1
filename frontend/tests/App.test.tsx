@@ -16,6 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   sessionStorage.clear();
+  document.cookie = 'csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
 });
 
 const USER_PROFILE: ProfileResponse = {
@@ -46,6 +47,57 @@ describe('Etapa 0 — AuthProvider, guardas RBAC y Login', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+  });
+
+  test('tras recarga completa (F5) con cookie csrf_token restaura la sesión silenciosamente sin volver a /login', async () => {
+    document.cookie = 'csrf_token=csrf-from-cookie-123456; path=/';
+    const client = new AgroHttpClient('');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/v1/auth/refresh') {
+        const headers = new Headers(init?.headers);
+        expect(headers.get('X-CSRF-Token')).toBe('csrf-from-cookie-123456');
+        expect(init?.credentials).toBe('include');
+        return new Response(
+          JSON.stringify({
+            access_token: 'rotated-access-token',
+            token_type: 'Bearer',
+            expires_in: 900,
+            csrf_token: 'rotated-csrf-token',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === '/api/v1/profile') {
+        return new Response(JSON.stringify(USER_PROFILE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/v1/diagnoses') || url.startsWith('/api/v1/notifications')) {
+        return new Response(JSON.stringify({ items: [], next_cursor: null, unread_count: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/inicio']}>
+        <AuthProvider client={client}>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /María Productora/i })).toBeVisible();
+    });
+    expect(client.getSessionTokens()?.accessToken).toBe('rotated-access-token');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/refresh', expect.anything());
   });
 
   test('usuario USER que intenta abrir /admin recibe bloqueo RBAC sin controles administrativos', () => {

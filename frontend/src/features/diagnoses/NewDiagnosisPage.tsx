@@ -15,13 +15,16 @@ import {
   CheckCircle2,
   Clock,
   CloudOff,
+  ImagePlus,
   Loader2,
   RefreshCw,
   ScanLine,
   Sparkles,
   Sprout,
+  SwitchCamera,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { createDiagnosesApi } from '../../shared/api/endpoints/diagnoses';
@@ -71,6 +74,9 @@ export function NewDiagnosisPage({
   const api = useMemo(() => createDiagnosesApi(client), [client]);
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const isMountedRef = useRef(true);
 
   const [crops, setCrops] = useState<CropItem[]>([]);
   const [cropsLoading, setCropsLoading] = useState(true);
@@ -81,6 +87,14 @@ export function NewDiagnosisPage({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Cámara en vivo (WebRTC getUserMedia)
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
+  const [cameraStreamVersion, setCameraStreamVersion] = useState(0);
 
   const [processingImage, setProcessingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -131,6 +145,45 @@ export function NewDiagnosisPage({
     void refreshPendingQueue();
   }, [refreshPendingQueue]);
 
+  const stopCamera = useCallback(() => {
+    const stream = cameraStreamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+    setCameraStarting(false);
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      const stream = cameraStreamRef.current;
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        cameraStreamRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = cameraStreamRef.current;
+    if (cameraActive && video && stream) {
+      video.srcObject = stream;
+      if (typeof video.play === 'function') {
+        const playResult = video.play();
+        if (playResult && typeof playResult.catch === 'function') {
+          void playResult.catch(() => {});
+        }
+      }
+    }
+  }, [cameraActive, cameraStreamVersion]);
+
   useEffect(() => {
     return () => {
       if (previewUrl) {
@@ -144,6 +197,7 @@ export function NewDiagnosisPage({
     setIdempotencyKey(null);
     setValidationError(null);
     setSubmitError(null);
+    setCameraError(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -153,8 +207,103 @@ export function NewDiagnosisPage({
     }
   }, []);
 
+  const startCamera = useCallback(
+    async (preferredFacing: 'environment' | 'user' = facingMode) => {
+      setCameraError(null);
+      setValidationError(null);
+      setSubmitError(null);
+      setQueueNotice(null);
+
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        setCameraError(
+          typeof window !== 'undefined' && window.isSecureContext === false
+            ? 'El acceso en vivo a la cámara requiere HTTPS o localhost. Puedes subir una fotografía desde tus archivos.'
+            : 'Este navegador no permite activar la cámara en vivo. Puedes subir una fotografía desde tus archivos.',
+        );
+        return;
+      }
+
+      stopCamera();
+      setCameraStarting(true);
+
+      let stream: MediaStream | null = null;
+      try {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: preferredFacing },
+              width: { ideal: 1600 },
+              height: { ideal: 1200 },
+            },
+            audio: false,
+          });
+        } catch (firstErr) {
+          const errName = firstErr instanceof Error ? firstErr.name : '';
+          if (errName === 'OverconstrainedError' || errName === 'ConstraintNotSatisfiedError') {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } else {
+            throw firstErr;
+          }
+        }
+
+        if (!isMountedRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        cameraStreamRef.current = stream;
+        setFacingMode(preferredFacing);
+        setCameraActive(true);
+        setCameraStreamVersion((v) => v + 1);
+
+        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoInputs = devices.filter((device) => device.kind === 'videoinput');
+            if (isMountedRef.current) {
+              setCanSwitchCamera(videoInputs.length > 1);
+            }
+          } catch {
+            // Ignorar si enumerateDevices no está permitido
+          }
+        }
+      } catch (err) {
+        if (!isMountedRef.current) return;
+        const errName = err instanceof Error ? err.name : '';
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          setCameraError(
+            'Permiso de cámara denegado. Habilita el acceso a la cámara en tu navegador o sube una fotografía desde tus archivos.',
+          );
+        } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          setCameraError(
+            'No se detectó ninguna cámara disponible en este dispositivo. Puedes subir una fotografía desde tus archivos.',
+          );
+        } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+          setCameraError(
+            'La cámara está siendo usada por otra aplicación. Ciérrala e intenta nuevamente o sube una fotografía desde tus archivos.',
+          );
+        } else {
+          setCameraError(
+            'No pudimos activar la cámara en este momento. Puedes subir una fotografía desde tus archivos.',
+          );
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setCameraStarting(false);
+        }
+      }
+    },
+    [facingMode, stopCamera],
+  );
+
   async function handleFileSelected(file: File | null) {
     if (!file) return;
+    stopCamera();
+    setCameraError(null);
     setValidationError(null);
     setSubmitError(null);
     setQueueNotice(null);
@@ -193,6 +342,38 @@ export function NewDiagnosisPage({
     setIsDragging(false);
     const file = event.dataTransfer.files?.[0] ?? null;
     void handleFileSelected(file);
+  }
+
+  async function handleCapturePhoto() {
+    const video = videoRef.current;
+    if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) {
+      setCameraError('La cámara aún está enfocando. Espera un instante e intenta capturar de nuevo.');
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      setCameraError('No pudimos capturar la imagen desde la cámara. Intenta subir una fotografía.');
+      return;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), 'image/jpeg', 0.92);
+    });
+    if (!blob) {
+      setCameraError('No pudimos generar la fotografía desde la cámara. Intenta nuevamente.');
+      return;
+    }
+
+    const capturedFile = new File([blob], `captura-hoja-${Date.now()}.jpg`, {
+      type: 'image/jpeg',
+    });
+    stopCamera();
+    await handleFileSelected(capturedFile);
   }
 
   async function handleSubmit() {
@@ -352,6 +533,10 @@ export function NewDiagnosisPage({
 
       {queueNotice ? <AlertBanner variant="success" message={queueNotice} /> : null}
 
+      {cameraError ? (
+        <AlertBanner variant="warning" title="Cámara no disponible" message={cameraError} />
+      ) : null}
+
       {validationError ? (
         <AlertBanner variant="error" title="Imagen no válida" message={validationError} />
       ) : null}
@@ -406,7 +591,48 @@ export function NewDiagnosisPage({
               className="sr-only"
             />
 
-            {optimized && previewUrl ? (
+            {cameraActive ? (
+              <div className="relative z-10 w-full flex flex-col items-center gap-4">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  aria-label="Vista previa de cámara en vivo"
+                  className="w-full max-h-[300px] sm:max-h-[340px] rounded-2xl object-cover bg-black shadow-md"
+                />
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCapturePhoto()}
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-full bg-agro-primary hover:bg-agro-primary-dark text-white font-semibold text-sm shadow-sm transition-colors"
+                  >
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    <span>Tomar foto</span>
+                  </button>
+                  {canSwitchCamera ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void startCamera(facingMode === 'environment' ? 'user' : 'environment')
+                      }
+                      className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-full bg-agro-surface hover:bg-agro-bg text-agro-ink border border-agro-border font-semibold text-sm shadow-sm transition-colors"
+                    >
+                      <SwitchCamera className="h-4 w-4" aria-hidden="true" />
+                      <span>Cambiar cámara</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 py-2.5 rounded-full bg-agro-surface hover:bg-agro-bg text-agro-muted border border-agro-border font-semibold text-sm shadow-sm transition-colors"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                    <span>Cancelar</span>
+                  </button>
+                </div>
+              </div>
+            ) : optimized && previewUrl ? (
               <div className="relative z-10 w-full flex flex-col items-center gap-4">
                 <img
                   src={previewUrl}
@@ -446,7 +672,7 @@ export function NewDiagnosisPage({
                 <span>Validando y optimizando fotografía...</span>
               </div>
             ) : (
-              <div className="relative z-10 text-center max-w-sm space-y-4">
+              <div className="relative z-10 text-center max-w-md space-y-4">
                 <div className="mx-auto h-14 w-14 rounded-2xl bg-white/95 shadow-sm text-agro-primary flex items-center justify-center">
                   <ScanLine className="h-7 w-7" aria-hidden="true" />
                 </div>
@@ -455,17 +681,37 @@ export function NewDiagnosisPage({
                     Enfoca una hoja de papa
                   </p>
                   <p className="text-xs sm:text-sm text-agro-muted">
-                    Arrastra una imagen aquí o selecciónala desde tu cámara o galería (JPG, PNG o
-                    WebP hasta 10 MB).
+                    Activa tu cámara para tomar una foto en vivo, o sube una imagen desde tu
+                    galería o archivos (JPG, PNG o WebP hasta 10 MB).
                   </p>
                 </div>
-                <label
-                  htmlFor="diagnosis-image-input"
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-full bg-agro-surface hover:bg-agro-bg text-agro-primary-dark border border-agro-border font-semibold text-sm shadow-sm cursor-pointer transition-colors"
-                >
-                  <Camera className="h-4 w-4" aria-hidden="true" />
-                  <span>Seleccionar fotografía</span>
-                </label>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void startCamera(facingMode)}
+                    disabled={cameraStarting}
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-agro-primary hover:bg-agro-primary-dark text-white font-semibold text-sm shadow-sm transition-colors disabled:opacity-60"
+                  >
+                    {cameraStarting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>Activando cámara...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        <span>Usar cámara</span>
+                      </>
+                    )}
+                  </button>
+                  <label
+                    htmlFor="diagnosis-image-input"
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-agro-surface hover:bg-agro-bg text-agro-primary-dark border border-agro-border font-semibold text-sm shadow-sm cursor-pointer transition-colors"
+                  >
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                    <span>Subir fotografía</span>
+                  </label>
+                </div>
               </div>
             )}
           </div>
@@ -512,38 +758,67 @@ export function NewDiagnosisPage({
                   <span>Consultando cultivos activos...</span>
                 </div>
               ) : (
-                (crops.length > 0
-                  ? crops.filter((crop) => crop.code === 'POTATO' || crop.active)
-                  : [
-                      {
-                        code: 'POTATO' as CropCode,
-                        name: 'Papa',
-                        active: true,
-                        created_at: '',
-                        updated_at: '',
-                      },
-                    ]
-                ).map((crop) => (
-                  <button
-                    key={crop.code}
-                    type="button"
-                    onClick={() => setSelectedCrop(crop.code)}
-                    aria-pressed={selectedCrop === crop.code}
-                    className={`min-h-[52px] px-4 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5 ${
-                      selectedCrop === crop.code
-                        ? 'border-agro-primary bg-agro-primary-soft text-agro-primary-dark font-semibold'
-                        : 'border-agro-border bg-agro-surface text-agro-ink hover:bg-agro-bg'
-                    }`}
-                  >
-                    <Sprout className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <div>
-                      <span className="block text-sm">{crop.name}</span>
-                      <span className="block text-xs opacity-80">
-                        {crop.code === 'POTATO' ? 'Cultivo activo en V1' : 'Evaluación automática'}
-                      </span>
-                    </div>
-                  </button>
-                ))
+                (() => {
+                  const potatoCrop = crops.find((crop) => crop.code === 'POTATO') ?? {
+                    code: 'POTATO' as CropCode,
+                    name: 'Papa',
+                    active: true,
+                    created_at: '',
+                    updated_at: '',
+                  };
+                  const upcomingCrops = crops.filter((crop) => crop.code !== 'POTATO');
+                  const displayUpcoming =
+                    upcomingCrops.length > 0
+                      ? upcomingCrops
+                      : [
+                          {
+                            code: 'MAIZE' as CropCode,
+                            name: 'Maíz',
+                            active: false,
+                            created_at: '',
+                            updated_at: '',
+                          },
+                        ];
+
+                  return (
+                    <>
+                      <button
+                        key={potatoCrop.code}
+                        type="button"
+                        onClick={() => setSelectedCrop('POTATO')}
+                        aria-pressed={selectedCrop === 'POTATO'}
+                        className={`min-h-[52px] px-4 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5 ${
+                          selectedCrop === 'POTATO'
+                            ? 'border-agro-primary bg-agro-primary-soft text-agro-primary-dark font-semibold'
+                            : 'border-agro-border bg-agro-surface text-agro-ink hover:bg-agro-bg'
+                        }`}
+                      >
+                        <Sprout className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <div>
+                          <span className="block text-sm">{potatoCrop.name}</span>
+                          <span className="block text-xs opacity-80">Cultivo activo</span>
+                        </div>
+                      </button>
+
+                      {displayUpcoming.map((crop) => (
+                        <button
+                          key={crop.code}
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          title="Disponible en futuras ampliaciones del modelo"
+                          className="min-h-[52px] px-4 py-2.5 rounded-xl border border-dashed border-agro-border/80 bg-agro-bg/50 text-agro-muted text-left flex items-center gap-2.5 opacity-75 cursor-not-allowed"
+                        >
+                          <Sprout className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
+                          <div>
+                            <span className="block text-sm font-medium">{crop.name}</span>
+                            <span className="block text-xs">Próximamente</span>
+                          </div>
+                        </button>
+                      ))}
+                    </>
+                  );
+                })()
               )}
             </div>
             <p className="text-xs text-agro-muted">

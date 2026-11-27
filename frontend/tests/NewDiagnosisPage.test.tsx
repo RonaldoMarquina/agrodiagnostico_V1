@@ -109,6 +109,9 @@ describe('Etapa 1 (2.3) — Nuevo diagnóstico (/diagnosticos/nuevo)', () => {
       expect(screen.getByRole('button', { name: /Papa/i })).toBeVisible();
     });
 
+    const maizeBtn = screen.getByRole('button', { name: /Maíz.*Próximamente/i });
+    expect(maizeBtn).toBeDisabled();
+
     fireEvent.click(screen.getByRole('button', { name: /Papa/i }));
 
     const fileInput = document.getElementById('diagnosis-image-input') as HTMLInputElement;
@@ -312,5 +315,123 @@ describe('Etapa 1 (2.3) — Nuevo diagnóstico (/diagnosticos/nuevo)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'No guardar' }));
     expect((await queue.listForOwner(FARMER.id)).items).toHaveLength(0);
+  });
+
+  test('activa la cámara en vivo, captura una fotografía y apaga la pista de video al capturar', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-camera');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const stopTrack = vi.fn();
+    const fakeStream = {
+      getTracks: () => [{ stop: stopTrack }],
+    } as unknown as MediaStream;
+
+    const getUserMedia = vi.fn().mockResolvedValue(fakeStream);
+    const enumerateDevices = vi
+      .fn()
+      .mockResolvedValue([{ kind: 'videoinput' }, { kind: 'videoinput' }]);
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, enumerateDevices },
+    });
+
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName.toLowerCase() === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage: vi.fn() }),
+          toBlob: (cb: (blob: Blob | null) => void) =>
+            cb(new Blob([JPEG_BYTES], { type: 'image/jpeg' })),
+        } as unknown as HTMLCanvasElement;
+      }
+      return originalCreateElement(tagName);
+    }) as typeof document.createElement);
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(CROPS_RESPONSE), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const client = new AgroHttpClient('');
+    const queue = new OfflineDiagnosisQueue(createInMemoryQueueBackend());
+
+    render(
+      <MemoryRouter initialEntries={['/diagnosticos/nuevo']}>
+        <AuthProvider client={client} initialUser={FARMER}>
+          <NewDiagnosisPage
+            client={client}
+            queue={queue}
+            optimizeOptions={MOCK_OPTIMIZE_OPTIONS}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Usar cámara/i }));
+
+    const video = (await screen.findByLabelText('Vista previa de cámara en vivo')) as HTMLVideoElement;
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 720 });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Cambiar cámara/i })).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tomar foto/i }));
+
+    await waitFor(() => {
+      expect(screen.getByAltText('Vista previa de la fotografía seleccionada')).toBeVisible();
+    });
+
+    expect(stopTrack).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Enviar para diagnóstico/i })).toBeEnabled();
+  });
+
+  test('muestra aviso claro si el navegador deniega el permiso de cámara y conserva subida de archivo', async () => {
+    const deniedErr = new Error('Permission denied');
+    deniedErr.name = 'NotAllowedError';
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockRejectedValue(deniedErr),
+      },
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(CROPS_RESPONSE), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const client = new AgroHttpClient('');
+    const queue = new OfflineDiagnosisQueue(createInMemoryQueueBackend());
+
+    render(
+      <MemoryRouter initialEntries={['/diagnosticos/nuevo']}>
+        <AuthProvider client={client} initialUser={FARMER}>
+          <NewDiagnosisPage
+            client={client}
+            queue={queue}
+            optimizeOptions={MOCK_OPTIMIZE_OPTIONS}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Usar cámara/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Permiso de cámara denegado/i)).toBeVisible();
+    });
+
+    expect(screen.getByText(/Subir fotografía/i)).toBeVisible();
   });
 });

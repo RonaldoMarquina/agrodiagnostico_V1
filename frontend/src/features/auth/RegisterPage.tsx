@@ -14,6 +14,11 @@ import {
 import { z } from 'zod';
 import { createAuthApi } from '../../shared/api/endpoints/auth';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
+import {
+  COMMON_PHONE_PREFIXES,
+  composePhoneE164,
+  DEFAULT_PHONE_PREFIX,
+} from '../../shared/lib/phone';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { AlertBanner } from '../../shared/ui/AlertBanner';
 
@@ -45,7 +50,10 @@ const registerSchema = z
   });
 
 type RegisterFieldErrors = Partial<
-  Record<'displayName' | 'email' | 'password' | 'confirmPassword' | 'acceptedTerms', string>
+  Record<
+    'displayName' | 'email' | 'phoneNumber' | 'password' | 'confirmPassword' | 'acceptedTerms',
+    string
+  >
 >;
 
 const BENEFITS = [
@@ -72,6 +80,8 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
+  const [phonePrefix, setPhonePrefix] = useState(DEFAULT_PHONE_PREFIX);
+  const [phoneLocal, setPhoneLocal] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -95,14 +105,20 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
       confirmPassword,
       acceptedTerms,
     });
+    const composedPhone = composePhoneE164(phonePrefix, phoneLocal);
 
-    if (!parsed.success) {
+    if (!parsed.success || composedPhone.error) {
       const nextErrors: RegisterFieldErrors = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as keyof RegisterFieldErrors | undefined;
-        if (key && !nextErrors[key]) {
-          nextErrors[key] = issue.message;
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          const key = issue.path[0] as keyof RegisterFieldErrors | undefined;
+          if (key && !nextErrors[key]) {
+            nextErrors[key] = issue.message;
+          }
         }
+      }
+      if (composedPhone.error) {
+        nextErrors.phoneNumber = composedPhone.error;
       }
       setFieldErrors(nextErrors);
       return;
@@ -111,11 +127,13 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
     setFieldErrors({});
     setSubmitting(true);
     try {
-      await api.register({
+      const registerPayload = {
         display_name: parsed.data.displayName,
         email: parsed.data.email,
         password: parsed.data.password,
-      });
+        ...(composedPhone.value ? { phone_number: composedPhone.value } : {}),
+      };
+      await api.register(registerPayload);
 
       navigate('/login', {
         replace: true,
@@ -270,6 +288,52 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
                 {fieldErrors.email ? (
                   <p id="register-email-error" role="alert" className="text-sm text-agro-error">
                     {fieldErrors.email}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="register-phone" className="block text-sm font-semibold text-agro-ink">
+                  Teléfono móvil <span className="font-normal text-agro-muted">(opcional)</span>
+                </label>
+                <div className="flex gap-2">
+                  <label htmlFor="register-phone-prefix" className="sr-only">
+                    Prefijo de país
+                  </label>
+                  <select
+                    id="register-phone-prefix"
+                    value={phonePrefix}
+                    onChange={(e) => setPhonePrefix(e.target.value)}
+                    className="w-32 shrink-0 min-h-touch px-3 py-2.5 rounded-xl border border-agro-border bg-agro-bg/70 text-sm text-agro-ink focus:bg-agro-surface focus:border-agro-primary"
+                  >
+                    {COMMON_PHONE_PREFIXES.map((item) => (
+                      <option key={item.code} value={item.code}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    id="register-phone"
+                    name="phone_number"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    maxLength={20}
+                    value={phoneLocal}
+                    onChange={(e) => setPhoneLocal(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.phoneNumber)}
+                    aria-describedby="register-phone-help register-phone-error"
+                    placeholder="987 654 321"
+                    className="flex-1 min-w-0 min-h-touch px-4 py-2.5 rounded-xl border border-agro-border bg-agro-bg/70 text-agro-ink placeholder:text-agro-muted focus:bg-agro-surface focus:border-agro-primary transition-colors"
+                  />
+                </div>
+                <p id="register-phone-help" className="text-xs text-agro-muted">
+                  Opcional. Hoy usamos tu correo para iniciar sesión y recuperar acceso; el teléfono
+                  servirá más adelante para avisos por WhatsApp.
+                </p>
+                {fieldErrors.phoneNumber ? (
+                  <p id="register-phone-error" role="alert" className="text-sm text-agro-error">
+                    {fieldErrors.phoneNumber}
                   </p>
                 ) : null}
               </div>

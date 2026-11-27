@@ -33,7 +33,10 @@ describe('Catálogo único de errores (§13)', () => {
       'No encontramos ese diagnóstico.',
     );
     expect(resolveUserError({ status: 409, code: 'ACCOUNT_UNAVAILABLE' }, 'register').message).toBe(
-      'Ya existe una cuenta con ese correo.',
+      'No pudimos completar el registro con los datos ingresados.',
+    );
+    expect(resolveUserError({ status: 409, code: 'ACCOUNT_UNAVAILABLE' }, 'profile').message).toBe(
+      'No fue posible guardar los datos con la información proporcionada.',
     );
     expect(resolveUserError({ status: 409, code: 'SELF_BLOCK_NOT_ALLOWED' }).message).toBe(
       'No puedes bloquear tu propia cuenta de administrador.',

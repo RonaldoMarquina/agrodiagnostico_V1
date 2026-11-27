@@ -69,6 +69,13 @@
       "writeOnly": true,
       "description": "Política inicial del contrato; nunca registrar el valor. Hash Argon2id en incremento 1."
     },
+    "PhoneE164": {
+      "type": "string",
+      "minLength": 9,
+      "maxLength": 16,
+      "pattern": "^\\+[1-9]\\d{7,14}$",
+      "description": "Número telefónico internacional normalizado en formato E.164 (ej. +51987654321). Ver ADR-0017."
+    },
     "Profile": {
       "type": "object",
       "properties": {
@@ -82,6 +89,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100
+        },
+        "phone_number": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PhoneE164"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phone_verified": {
+          "type": "boolean"
         },
         "role": {
           "type": "string",
@@ -98,6 +118,8 @@
         "id",
         "email",
         "display_name",
+        "phone_number",
+        "phone_verified",
         "role",
         "created_at"
       ],
@@ -116,6 +138,16 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100
+        },
+        "phone_number": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PhoneE164"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -151,6 +183,16 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100
+        },
+        "phone_number": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PhoneE164"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [],
@@ -244,6 +286,19 @@
           "minLength": 1,
           "maxLength": 100
         },
+        "phone_number": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PhoneE164"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phone_verified": {
+          "type": "boolean"
+        },
         "role": {
           "type": "string",
           "enum": [
@@ -266,6 +321,8 @@
         "id",
         "email",
         "display_name",
+        "phone_number",
+        "phone_verified",
         "role",
         "status",
         "created_at"

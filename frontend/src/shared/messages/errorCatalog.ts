@@ -4,6 +4,7 @@ export type ErrorContext =
   | 'generic'
   | 'login'
   | 'register'
+  | 'profile'
   | 'password_change'
   | 'diagnosis'
   | 'diagnosis_upload'
@@ -238,11 +239,21 @@ export function resolveUserError(
   }
 
   if (status === 409) {
+    if (context === 'profile') {
+      return {
+        title: 'No se pudo actualizar el perfil',
+        message: 'No fue posible guardar los datos con la información proporcionada.',
+        actionHint: 'Revisa los datos ingresados e inténtalo de nuevo.',
+        correlationId,
+        status,
+        code: normalizedCode || 'ACCOUNT_UNAVAILABLE',
+      };
+    }
     if (context === 'register' || normalizedCode === 'ACCOUNT_UNAVAILABLE') {
       return {
-        title: 'Correo no disponible',
-        message: 'Ya existe una cuenta con ese correo.',
-        actionHint: 'Puedes iniciar sesión o recuperar tu contraseña.',
+        title: 'Datos no disponibles',
+        message: 'No pudimos completar el registro con los datos ingresados.',
+        actionHint: 'Si ya tienes cuenta, puedes iniciar sesión o recuperar tu contraseña.',
         correlationId,
         status,
         code: normalizedCode || 'ACCOUNT_UNAVAILABLE',

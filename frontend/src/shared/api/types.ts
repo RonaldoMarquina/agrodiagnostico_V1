@@ -46,6 +46,8 @@ export interface ProfileResponse {
   id: string;
   email: string;
   display_name: string;
+  phone_number?: string | null;
+  phone_verified?: boolean;
   role: UserRole;
   created_at: string;
 }
@@ -63,10 +65,12 @@ export interface RegisterPayload {
   email: string;
   password: string;
   display_name: string;
+  phone_number?: string | null;
 }
 
 export interface ProfilePatchPayload {
-  display_name: string;
+  display_name?: string;
+  phone_number?: string | null;
 }
 
 export interface PasswordChangePayload {
@@ -223,6 +227,8 @@ export interface AdminUserItem {
   id: string;
   email: string;
   display_name: string;
+  phone_number?: string | null;
+  phone_verified?: boolean;
   role: UserRole;
   status: UserStatus;
   created_at: string;

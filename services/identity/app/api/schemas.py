@@ -1,8 +1,22 @@
 """Pydantic schemas matching contracts/schemas/common.schema.json exactly."""
 from datetime import datetime
+import re
 from typing import Any, Dict, List, Optional
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+PHONE_E164_RE = re.compile(r"^\+[1-9]\d{7,14}$")
+
+
+def _validate_phone_e164(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("phone_number must be a string in E.164 format or null")
+    stripped = value.strip()
+    if not PHONE_E164_RE.fullmatch(stripped):
+        raise ValueError("phone_number must match E.164 format (e.g. +51987654321)")
+    return stripped
 
 
 class RegisterRequest(BaseModel):
@@ -10,6 +24,12 @@ class RegisterRequest(BaseModel):
     email: str = Field(..., max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(..., min_length=12, max_length=128)
     display_name: str = Field(..., min_length=1, max_length=100)
+    phone_number: Optional[str] = None
+
+    @field_validator("phone_number")
+    @classmethod
+    def validate_phone(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_phone_e164(value)
 
 
 class LoginRequest(BaseModel):
@@ -23,6 +43,8 @@ class ProfileResponse(BaseModel):
     id: UUID
     email: str
     display_name: str
+    phone_number: Optional[str] = None
+    phone_verified: bool = False
     role: str
     created_at: str
 
@@ -37,7 +59,22 @@ class SessionResponse(BaseModel):
 
 class ProfilePatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    display_name: str = Field(..., min_length=1, max_length=100)
+    display_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    phone_number: Optional[str] = None
+
+    @field_validator("phone_number")
+    @classmethod
+    def validate_phone(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_phone_e164(value)
+
+    @model_validator(mode="after")
+    def validate_at_least_one_field(self) -> "ProfilePatchRequest":
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided")
+        if "display_name" in self.model_fields_set:
+            if self.display_name is None or not self.display_name.strip():
+                raise ValueError("display_name must not be null or blank")
+        return self
 
 
 class PasswordChangeRequest(BaseModel):
@@ -67,6 +104,8 @@ class AdminUserResponse(BaseModel):
     id: UUID
     email: str
     display_name: str
+    phone_number: Optional[str] = None
+    phone_verified: bool = False
     role: str
     status: str
     created_at: str

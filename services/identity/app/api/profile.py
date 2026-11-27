@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_correlation_id, get_current_user
@@ -34,6 +35,8 @@ def get_profile(
         id=current_user.id,
         email=current_user.email,
         display_name=current_user.display_name,
+        phone_number=current_user.phone_number,
+        phone_verified=current_user.phone_verified_at is not None,
         role=current_user.role,
         created_at=current_user.created_at.isoformat(),
     )
@@ -51,16 +54,51 @@ def patch_profile(
     correlation_id: UUID = Depends(get_correlation_id),
     db: Session = Depends(get_db),
 ):
-    new_name = payload.display_name.strip()
-    current_user.display_name = new_name
+    if "display_name" in payload.model_fields_set and payload.display_name is not None:
+        current_user.display_name = payload.display_name.strip()
+
+    if "phone_number" in payload.model_fields_set:
+        new_phone = payload.phone_number
+        if new_phone != current_user.phone_number:
+            if new_phone is not None:
+                collision = (
+                    db.query(User)
+                    .filter(User.phone_number == new_phone, User.id != current_user.id)
+                    .first()
+                )
+                if collision is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail={
+                            "code": "ACCOUNT_UNAVAILABLE",
+                            "message": "No fue posible actualizar los datos con la información proporcionada.",
+                            "correlation_id": str(correlation_id),
+                        },
+                    )
+            current_user.phone_number = new_phone
+            current_user.phone_verified_at = None
+
     current_user.updated_at = datetime.now(timezone.utc)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ACCOUNT_UNAVAILABLE",
+                "message": "No fue posible actualizar los datos con la información proporcionada.",
+                "correlation_id": str(correlation_id),
+            },
+        )
     db.refresh(current_user)
 
     return ProfileResponse(
         id=current_user.id,
         email=current_user.email,
         display_name=current_user.display_name,
+        phone_number=current_user.phone_number,
+        phone_verified=current_user.phone_verified_at is not None,
         role=current_user.role,
         created_at=current_user.created_at.isoformat(),
     )

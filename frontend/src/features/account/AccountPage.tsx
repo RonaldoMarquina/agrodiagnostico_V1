@@ -16,8 +16,13 @@ import { useAuth } from '../../app/providers/AuthProvider';
 import { createAuthApi } from '../../shared/api/endpoints/auth';
 import { createNotificationsApi } from '../../shared/api/endpoints/notifications';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
-import type { ProfileResponse } from '../../shared/api/types';
+import type { ProfilePatchPayload, ProfileResponse } from '../../shared/api/types';
 import { formatDateTimeEs } from '../../shared/lib/formatters';
+import {
+  COMMON_PHONE_PREFIXES,
+  composePhoneE164,
+  splitPhoneE164,
+} from '../../shared/lib/phone';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { AlertBanner } from '../../shared/ui/AlertBanner';
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews';
@@ -64,8 +69,12 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
   const [profile, setProfile] = useState<ProfileResponse | null>(user);
   const [profileLoading, setProfileLoading] = useState(!user);
   const [profileLoadError, setProfileLoadError] = useState<ResolvedUserError | null>(null);
+  const initialSplit = splitPhoneE164(user?.phone_number);
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
+  const [phonePrefix, setPhonePrefix] = useState(initialSplit.prefix);
+  const [phoneLocal, setPhoneLocal] = useState(initialSplit.localNumber);
   const [profileFieldError, setProfileFieldError] = useState<string | null>(null);
+  const [phoneFieldError, setPhoneFieldError] = useState<string | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [profileSaveError, setProfileSaveError] = useState<ResolvedUserError | null>(null);
@@ -100,6 +109,9 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
       const fresh = await authApi.getProfile();
       setProfile(fresh);
       setDisplayName(fresh.display_name);
+      const split = splitPhoneE164(fresh.phone_number);
+      setPhonePrefix(split.prefix);
+      setPhoneLocal(split.localNumber);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setProfileLoadError(
@@ -162,21 +174,42 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
   async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setProfileFieldError(null);
+    setPhoneFieldError(null);
     setProfileSuccess(null);
     setProfileSaveError(null);
 
     const parsed = profileSchema.safeParse({ displayName });
-    if (!parsed.success) {
-      setProfileFieldError(parsed.error.issues[0]?.message ?? 'Nombre inválido.');
+    const composedPhone = composePhoneE164(phonePrefix, phoneLocal);
+    if (!parsed.success || composedPhone.error) {
+      if (!parsed.success) {
+        setProfileFieldError(parsed.error.issues[0]?.message ?? 'Nombre inválido.');
+      }
+      if (composedPhone.error) {
+        setPhoneFieldError(composedPhone.error);
+      }
       return;
     }
 
+    const currentPhone = profile?.phone_number ?? null;
+    const phoneChanged = composedPhone.value !== currentPhone;
+    const payload: ProfilePatchPayload = {
+      display_name: parsed.data.displayName,
+      ...(phoneChanged ? { phone_number: composedPhone.value } : {}),
+    };
+
     setProfileSaving(true);
     try {
-      const updated = await authApi.updateProfile({ display_name: parsed.data.displayName });
+      const updated = await authApi.updateProfile(payload);
       setProfile(updated);
       setDisplayName(updated.display_name);
-      setProfileSuccess('Tu nombre visible se actualizó correctamente.');
+      const split = splitPhoneE164(updated.phone_number);
+      setPhonePrefix(split.prefix);
+      setPhoneLocal(split.localNumber);
+      setProfileSuccess(
+        phoneChanged
+          ? 'Tus datos de perfil se actualizaron correctamente.'
+          : 'Tu nombre visible se actualizó correctamente.',
+      );
       await refreshProfile().catch(() => {});
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -188,11 +221,11 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
               correlationId: err.correlationId,
               isNetworkError: err.isNetworkError,
             },
-            'generic',
+            'profile',
           ),
         );
       } else {
-        setProfileSaveError(resolveUserError({ isNetworkError: true }, 'generic'));
+        setProfileSaveError(resolveUserError({ isNetworkError: true }, 'profile'));
       }
     } finally {
       setProfileSaving(false);
@@ -364,6 +397,21 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                     </dd>
                   </div>
                   <div className="py-3 flex justify-between gap-3">
+                    <dt className="text-agro-muted">Teléfono</dt>
+                    <dd className="font-medium text-agro-ink text-right space-y-1">
+                      <span className="block font-mono text-xs sm:text-sm">
+                        {shownProfile?.phone_number ?? 'No registrado'}
+                      </span>
+                      {shownProfile?.phone_number ? (
+                        <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-agro-bg border border-agro-border text-agro-muted">
+                          {shownProfile.phone_verified
+                            ? 'Verificado'
+                            : 'Sin verificar · WhatsApp próximamente'}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                  <div className="py-3 flex justify-between gap-3">
                     <dt className="text-agro-muted">Rol</dt>
                     <dd className="font-semibold text-agro-primary-dark">
                       {shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Usuario agricultor'}
@@ -381,9 +429,9 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
               {/* Formulario de edición de nombre visible */}
               <article className="lg:col-span-7 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
                 <div className="space-y-1">
-                  <h2 className="text-base font-bold text-agro-ink">Editar nombre visible</h2>
+                  <h2 className="text-base font-bold text-agro-ink">Editar datos personales</h2>
                   <p className="text-sm text-agro-muted">
-                    Este nombre aparecerá en tu bienvenida y en la barra de navegación.
+                    Actualiza tu nombre visible y tu número telefónico opcional.
                   </p>
                 </div>
 
@@ -419,6 +467,54 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                     {profileFieldError ? (
                       <p id="account-name-error" role="alert" className="text-sm text-agro-error">
                         {profileFieldError}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="account-phone"
+                      className="block text-sm font-semibold text-agro-ink"
+                    >
+                      Teléfono móvil <span className="font-normal text-agro-muted">(opcional)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <label htmlFor="account-phone-prefix" className="sr-only">
+                        Prefijo de país
+                      </label>
+                      <select
+                        id="account-phone-prefix"
+                        value={phonePrefix}
+                        onChange={(e) => setPhonePrefix(e.target.value)}
+                        className="w-32 shrink-0 min-h-touch px-3 py-2.5 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink focus:bg-agro-surface focus:border-agro-primary"
+                      >
+                        {COMMON_PHONE_PREFIXES.map((item) => (
+                          <option key={item.code} value={item.code}>
+                            {item.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        id="account-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel-national"
+                        maxLength={20}
+                        value={phoneLocal}
+                        onChange={(e) => setPhoneLocal(e.target.value)}
+                        aria-invalid={Boolean(phoneFieldError)}
+                        aria-describedby="account-phone-help account-phone-error"
+                        placeholder="987 654 321 (dejar vacío para quitar)"
+                        className="agro-input flex-1 min-w-0"
+                      />
+                    </div>
+                    <p id="account-phone-help" className="text-xs text-agro-muted">
+                      Sin verificar · avisos por WhatsApp próximamente. Deja el campo vacío y guarda
+                      si deseas quitar tu número.
+                    </p>
+                    {phoneFieldError ? (
+                      <p id="account-phone-error" role="alert" className="text-sm text-agro-error">
+                        {phoneFieldError}
                       </p>
                     ) : null}
                   </div>

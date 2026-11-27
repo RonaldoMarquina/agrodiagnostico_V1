@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth } from '../providers/AuthProvider';
+import { LoadingState } from '../../shared/ui/StateViews';
 
 export function sanitizeInternalNextPath(nextParam: string | null): string | null {
   if (!nextParam) return null;
@@ -14,8 +15,16 @@ export function sanitizeInternalNextPath(nextParam: string | null): string | nul
 }
 
 export function RequireAuth() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isBootstrapping } = useAuth();
   const location = useLocation();
+
+  if (isBootstrapping) {
+    return (
+      <main className="min-h-screen bg-agro-bg flex items-center justify-center p-4">
+        <LoadingState label="Restaurando tu sesión..." />
+      </main>
+    );
+  }
 
   if (!isAuthenticated) {
     const target = `${location.pathname}${location.search}`;
@@ -28,8 +37,16 @@ export function RequireAuth() {
 }
 
 export function RequireAdmin() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isBootstrapping, user } = useAuth();
   const location = useLocation();
+
+  if (isBootstrapping) {
+    return (
+      <main className="min-h-screen bg-agro-bg flex items-center justify-center p-4">
+        <LoadingState label="Restaurando tu sesión..." />
+      </main>
+    );
+  }
 
   if (!isAuthenticated || !user) {
     const target = `${location.pathname}${location.search}`;
