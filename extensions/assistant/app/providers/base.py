@@ -1,14 +1,18 @@
-"""Provider interface, safe context, and typed error hierarchy (ADR-0015 D5)."""
+"""Provider interface, safe context, and typed error hierarchy (ADR-0015 D5, ADR-0019)."""
 from dataclasses import dataclass
-from typing import Any, Dict, Protocol
+from typing import Any, Dict, Optional, Protocol, Tuple
 
 
 @dataclass(frozen=True)
 class SafeContext:
-    """Minimal non-sensitive context passed to an AssistantProvider (never JWT, email, or history)."""
+    """Minimal non-sensitive context passed to an AssistantProvider (never JWT, email, or PII)."""
 
     role: str
     correlation_id: str
+    current_screen: Optional[str] = None
+    last_intent: Optional[str] = None
+    offline_pending_count: Optional[int] = None
+    recent_turns: Tuple[Tuple[str, str], ...] = ()
 
 
 class ProviderError(Exception):

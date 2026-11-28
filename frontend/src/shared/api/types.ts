@@ -327,19 +327,53 @@ export interface AdminSystemStatusResponse {
   quarantine_count: number;
 }
 
+export type AssistantScreen =
+  | 'HOME'
+  | 'NEW_DIAGNOSIS'
+  | 'HISTORY'
+  | 'DIAGNOSIS_DETAIL'
+  | 'NOTIFICATIONS'
+  | 'ACCOUNT'
+  | 'HELP'
+  | 'ADMIN_DASHBOARD'
+  | 'ADMIN_USERS'
+  | 'ADMIN_DIAGNOSES'
+  | 'ADMIN_CATALOG'
+  | 'ADMIN_RECOMMENDATIONS'
+  | 'ADMIN_AUDIT'
+  | 'ADMIN_MODELS'
+  | 'ADMIN_MONITORING';
+
 export type AssistantTarget =
+  | 'HOME'
   | 'NEW_DIAGNOSIS'
   | 'HISTORY'
   | 'RESULTS'
   | 'NOTIFICATIONS'
   | 'PROFILE'
+  | 'ACCOUNT_SECURITY'
+  | 'NOTIFICATION_PREFERENCES'
   | 'HELP'
+  | 'ADMIN_DASHBOARD'
   | 'USER_MANAGEMENT'
   | 'PHYTOSANITARY_CATALOG'
   | 'RECOMMENDATIONS'
   | 'DIAGNOSIS_SUPERVISION'
   | 'AUDIT'
-  | 'MONITORING';
+  | 'MONITORING'
+  | 'ADMIN_MODELS';
+
+export interface AssistantTurnPayload {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AssistantContextPayload {
+  current_screen?: AssistantScreen | null;
+  last_intent?: string | null;
+  offline_pending_count?: number | null;
+  recent_turns?: AssistantTurnPayload[] | null;
+}
 
 export interface AssistantAction {
   type: 'NAVIGATE';
@@ -352,4 +386,5 @@ export interface AssistantMessageResponse {
   intent: string | null;
   message: string;
   action: AssistantAction | null;
+  suggested_action?: AssistantAction | null;
 }

@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "AgroDiagnóstico assistant extension",
-    "version": "1.0.0",
-    "description": "Contrato formal de la extensión desacoplada de asistencia conversacional y navegación controlada (ADR-0015). Operaciones implementadas y verificadas en pruebas unitarias e integración E2E vía Nginx (VERIFIED_FAKE; smoke real opt-in con GEMINI_API_KEY). Sin servidores públicos inventados."
+    "version": "1.1.0",
+    "description": "Contrato formal de la extensión desacoplada AgroBot: asistencia conversacional contextual, navegación controlada y resúmenes operativos de solo lectura (ADR-0015, ADR-0019). Operaciones implementadas y verificadas en pruebas unitarias e integración E2E vía Nginx (VERIFIED_FAKE; smoke real opt-in con GEMINI_API_KEY). Sin servidores públicos inventados."
   },
   "paths": {
     "/health/live": {
@@ -168,8 +168,8 @@
     "/api/v1/assistant/messages": {
       "post": {
         "operationId": "assistant_send_message",
-        "summary": "Interpretar solicitud textual en español y autorizar navegación o explicación",
-        "description": "Exige UserBearer JWT Ed25519 emitido por Identity. El proveedor interpreta la solicitud y el backend valida el esquema cerrado y autoriza el intent según RBAC y disponibilidad real. Nunca realiza diagnósticos fitosanitarios oficiales ni ejecuta mutaciones. Ver ADR-0015.",
+        "summary": "Interpretar solicitud textual en español con contexto cerrado opcional y autorizar navegación, explicación o resumen de solo lectura",
+        "description": "Exige UserBearer JWT Ed25519 emitido por Identity. Acepta contexto cerrado opcional (current_screen, last_intent). El proveedor interpreta la solicitud y el backend valida el esquema cerrado y autoriza el intent según RBAC. Para intents INSIGHT de solo lectura, consulta endpoints internos autorizados reenviando el Bearer JWT del usuario y redacta resúmenes deterministas sin enviar PII al proveedor LLM. Nunca realiza diagnósticos fitosanitarios oficiales ni ejecuta mutaciones. Ver ADR-0015 y ADR-0019.",
         "security": [
           {
             "UserBearer": []
@@ -239,13 +239,28 @@
                     }
                   },
                   "explainStatus": {
-                    "summary": "Explicación aprobada sin acción",
+                    "summary": "Explicación aprobada sin acción automática",
                     "value": {
                       "request_id": "1d282d52-b28c-4eba-9f26-023859615b61",
                       "status": "SUCCESS",
                       "intent": "EXPLAIN_DIAGNOSIS_STATUS",
                       "message": "NO_CONCLUYENTE indica que la plataforma no pudo emitir un resultado publicable con suficiente respaldo técnico.",
-                      "action": null
+                      "action": null,
+                      "suggested_action": null
+                    }
+                  },
+                  "adminAuditInsight": {
+                    "summary": "Resumen operativo de solo lectura (ADMIN)",
+                    "value": {
+                      "request_id": "4d282d52-b28c-4eba-9f26-023859615b64",
+                      "status": "SUCCESS",
+                      "intent": "ANALYZE_AUDIT",
+                      "message": "Resumen de auditoría reciente (sin datos personales):\n• Identidad: 10 eventos (8 inicios de sesión, 2 intentos fallidos).\n• Diagnósticos: 4 eventos registrados.",
+                      "action": null,
+                      "suggested_action": {
+                        "type": "NAVIGATE",
+                        "target": "AUDIT"
+                      }
                     }
                   },
                   "clarification": {

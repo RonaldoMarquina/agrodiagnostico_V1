@@ -17,12 +17,15 @@ class PolicyAndRegistryTests(unittest.TestCase):
         self.admin = Principal(id=uuid.uuid4(), role="ADMIN", token_id=str(uuid.uuid4()))
         self.req_id = str(uuid.uuid4())
 
-    def test_registry_has_all_16_intents_available(self):
-        self.assertEqual(len(INTENT_REGISTRY), 16)
+    def test_registry_has_all_31_intents_available(self):
+        self.assertEqual(len(INTENT_REGISTRY), 31)
         available = {k for k, v in INTENT_REGISTRY.items() if v.available}
-        self.assertEqual(len(available), 16)
+        self.assertEqual(len(available), 31)
         self.assertTrue(INTENT_REGISTRY["OPEN_AUDIT"].available)
         self.assertTrue(INTENT_REGISTRY["OPEN_MONITORING"].available)
+        self.assertTrue(INTENT_REGISTRY["OPEN_MODELS"].available)
+        self.assertTrue(INTENT_REGISTRY["ANALYZE_AUDIT"].available)
+        self.assertTrue(INTENT_REGISTRY["SUMMARIZE_MY_ACTIVITY"].available)
 
     def test_user_navigation_intents_succeed_without_mutation(self):
         # AT-01, AT-02, AT-06 + RESULTS, NOTIFICATIONS, HELP
@@ -109,12 +112,19 @@ class PolicyAndRegistryTests(unittest.TestCase):
     def test_user_denied_all_admin_intents_even_when_provider_proposes_them(self):
         # AT-07, AT-10, AT-11
         admin_intents = [
+            "OPEN_ADMIN_DASHBOARD",
             "OPEN_USER_MANAGEMENT",
             "OPEN_PHYTOSANITARY_CATALOG",
             "OPEN_RECOMMENDATIONS",
             "OPEN_DIAGNOSIS_SUPERVISION",
             "OPEN_AUDIT",
             "OPEN_MONITORING",
+            "OPEN_MODELS",
+            "ANALYZE_AUDIT",
+            "ANALYZE_MONITORING",
+            "ANALYZE_METRICS",
+            "ANALYZE_USERS",
+            "ANALYZE_MODELS_AND_CATALOG",
         ]
         for intent in admin_intents:
             with self.subTest(intent=intent), self.assertRaises(AssistantForbiddenError):

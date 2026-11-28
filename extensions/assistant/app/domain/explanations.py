@@ -1,4 +1,4 @@
-"""Approved local Spanish explanations and safe system messages (INV-08, INV-10, ADR-0015 D4).
+"""Approved local Spanish explanations and safe system messages (INV-08, INV-10, ADR-0015 D4, ADR-0019).
 
 Sensitive explanations always come from curated, verifiable platform texts rather than
 unconstrained provider prose, avoiding invented percentages, clinical certainty, or treatments.
@@ -46,22 +46,63 @@ EXPLANATION_TEMPLATES: Dict[str, str] = {
         "política vigente no autoriza publicación, el diagnóstico se marca como NO_CONCLUYENTE."
     ),
     "EXPLAIN_DIAGNOSIS_STATUS": (
-        "Los estados oficiales de un diagnóstico en AgroDiagnóstico son: PENDIENTE (en espera), "
-        "PROCESANDO (análisis en curso), COMPLETADO (orientación publicada del catálogo revisado), "
-        "NO_CONCLUYENTE (sin respaldo técnico suficiente para publicar, no es una clase de enfermedad), "
-        "FALLIDO (error técnico) y CANCELADO (detenido por ti antes del procesamiento)."
+        "Los estados oficiales de un diagnóstico en AgroDiagnóstico son:\n"
+        "• PENDIENTE: solicitud recibida y en espera (aún puedes cancelarla).\n"
+        "• PROCESANDO: análisis técnico en curso.\n"
+        "• COMPLETADO: orientación publicada del catálogo revisado.\n"
+        "• NO_CONCLUYENTE: sin respaldo técnico suficiente para publicar (no es una enfermedad).\n"
+        "• FALLIDO: error técnico durante el procesamiento.\n"
+        "• CANCELADO: solicitud detenida por ti antes del procesamiento."
     ),
     "EXPLAIN_PHOTO_GUIDELINES": (
-        "Para tomar una buena fotografía agrícola: usa luz natural pareja evitando sombras fuertes "
-        "o contraluz, enfoca con nitidez la hoja de papa o maíz mostrando claramente la zona de "
-        "interés, evita movimiento o fondos saturados y sube un archivo JPEG, PNG o WebP de hasta "
-        "10 MiB. Esta guía ayuda a mejorar la captura y no constituye un diagnóstico."
+        "Para tomar una buena fotografía agrícola:\n"
+        "• Usa luz natural pareja evitando sombras fuertes o contraluz.\n"
+        "• Enfoca con nitidez la hoja de papa mostrando claramente la zona de interés.\n"
+        "• Evita movimiento o fondos saturados.\n"
+        "• Sube un archivo JPEG, PNG o WebP de hasta 10 MiB.\n"
+        "Esta guía ayuda a mejorar la captura y no constituye un diagnóstico."
     ),
     "EXPLAIN_APP_USAGE": (
-        "En AgroDiagnóstico puedes cargar fotografías de papa o maíz desde Nuevo diagnóstico, "
-        "consultar el estado y detalle de tus solicitudes en Historial, revisar tus avisos y "
-        "preferencias en Notificaciones y actualizar tu nombre visible en Perfil. El asistente "
-        "te orienta y facilita la navegación, pero no realiza diagnósticos ni modifica tus datos."
+        "AgroDiagnóstico es una plataforma de apoyo fitosanitario pensada para agricultores, "
+        "enfocada actualmente en el cultivo de papa (con expansión futura prevista para maíz). Desde aquí puedes:\n"
+        "• Subir una fotografía de hoja en Nuevo diagnóstico.\n"
+        "• Seguir el estado y revisar resultados en Historial.\n"
+        "• Recibir avisos de finalización en Notificaciones.\n"
+        "• Gestionar tu perfil, contraseña y preferencias en Mi cuenta.\n"
+        "La orientación proviene de un catálogo revisado y no sustituye a un ingeniero agrónomo."
+    ),
+    "EXPLAIN_PRIVACY": (
+        "Privacidad y resguardo de tus datos en AgroDiagnóstico:\n"
+        "• Tus fotografías se almacenan en objetos privados accesibles solo para tu cuenta "
+        "(y supervisión administrativa estrictamente auditada).\n"
+        "• No entrenamos automáticamente modelos de IA con las fotos de los usuarios.\n"
+        "• AgroBot no envía tus fotos, contraseñas ni datos personales a proveedores externos.\n"
+        "• Si decides eliminar tu cuenta desde Mi cuenta → Seguridad, tus datos personales, "
+        "notificaciones, diagnósticos y fotografías privadas se purgan de forma permanente."
+    ),
+    "EXPLAIN_OFFLINE_QUEUE": (
+        "Cómo funciona el envío cuando pierdes señal en campo:\n"
+        "• Si intentas enviar una foto sin conexión a internet, la aplicación puede guardarla "
+        "en una cola local segura dentro de tu navegador.\n"
+        "• Cuando recuperes la señal, podrás sincronizar y enviar las solicitudes pendientes "
+        "sin duplicar diagnósticos gracias a la clave de idempotencia.\n"
+        "• Por seguridad, la cola local se limpia automáticamente al cerrar sesión o cambiar tu contraseña."
+    ),
+    "EXPLAIN_CROPS_SCOPE": (
+        "Alcance actual de cultivos en AgroDiagnóstico:\n"
+        "• Por ahora la plataforma atiende únicamente el cultivo de papa (clases candidatas sujetas "
+        "a validación y catálogo activo).\n"
+        "• La incorporación de maíz está contemplada para una etapa futura y aún no se encuentra activa.\n"
+        "• Si envías otro cultivo o una imagen fuera de alcance, el sistema responderá NO_CONCLUYENTE "
+        "(por ejemplo UNSUPPORTED_CROP o LOW_CONFIDENCE) en lugar de inventar una enfermedad.\n"
+        "• La orientación ofrecida es de apoyo y nunca reemplaza la evaluación de un ingeniero agrónomo."
+    ),
+    "EXPLAIN_ACCOUNT_SECURITY": (
+        "Opciones de seguridad disponibles en Mi cuenta → Seguridad:\n"
+        "• Cambiar contraseña (mínimo 12 caracteres): revoca tus sesiones activas y cierra la sesión actual.\n"
+        "• Cerrar sesión en todos los dispositivos: útil si abriste tu cuenta en un teléfono compartido o extraviado.\n"
+        "• Eliminar mi cuenta (Zona de peligro): requiere tu contraseña actual y confirmación explícita "
+        "para borrar permanentemente tus datos y fotografías."
     ),
 }
 
@@ -77,9 +118,19 @@ DEFERRED_ADMIN_MESSAGES: Dict[str, str] = {
 }
 
 CLARIFICATION_MESSAGE = (
-    "No pude identificar con precisión qué necesitas. Indícame si deseas ir a una sección "
-    "(por ejemplo historial, nuevo diagnóstico, perfil o notificaciones) o si quieres una "
-    "explicación sobre estados, confianza, fotografía o uso de la aplicación."
+    "¡Hola! Soy AgroBot, tu asistente de guía en AgroDiagnóstico. Puedo ayudarte a subir una "
+    "foto, resumir tu actividad reciente, abrir tu historial, avisos o seguridad de cuenta, "
+    "o explicarte cómo tomar una buena foto y qué significan los estados."
+)
+
+ADMIN_CLARIFICATION_MESSAGE = (
+    "¡Hola! Soy AgroBot, tu copiloto operativo en AgroDiagnóstico.\n"
+    "Como administrador puedo resumirte en vivo (solo lectura):\n"
+    "• Auditoría reciente de identidad y diagnósticos.\n"
+    "• Monitoreo de salud, latencias, outbox y cuarentena.\n"
+    "• Métricas de diagnósticos (7, 30 o 90 días) y usuarios.\n"
+    "• Estado del modelo ML y cobertura del catálogo/recomendaciones.\n"
+    "También puedo llevarte directamente a cualquier módulo del panel administrativo."
 )
 
 OUT_OF_SCOPE_MESSAGE = (
@@ -87,6 +138,13 @@ OUT_OF_SCOPE_MESSAGE = (
     "no recomiendo dosis ni tratamientos y no modifico resultados, cuentas ni configuraciones. "
     "Utiliza el flujo oficial de diagnóstico o consulta a un profesional agronómico."
 )
+
+
+def get_clarification_message(role: str = "USER") -> str:
+    """Return role-appropriate AgroBot greeting and capability overview."""
+    if role == "ADMIN":
+        return ADMIN_CLARIFICATION_MESSAGE
+    return CLARIFICATION_MESSAGE
 
 
 def get_approved_explanation(intent: str, status_code: Optional[str] = None) -> str:

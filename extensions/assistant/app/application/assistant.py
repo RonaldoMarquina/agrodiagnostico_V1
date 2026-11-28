@@ -1,17 +1,21 @@
-"""Application orchestrator for POST /api/v1/assistant/messages (ADR-0015)."""
+"""Application orchestrator for POST /api/v1/assistant/messages (ADR-0015, ADR-0019)."""
 import logging
 import time
+from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
 from fastapi import HTTPException, status
 
+from app.application.insights import resolve_insight
 from app.config import AssistantSettings
 from app.domain.policy import (
     AssistantForbiddenError,
     ProviderOutputInvalidError,
     validate_and_authorize_candidate,
 )
+from app.domain.registry import INTENT_REGISTRY
 from app.domain.schemas import AssistantMessageRequest, AssistantResponse
+from app.infrastructure.internal_read_client import build_internal_read_client
 from app.infrastructure.rate_limit import get_rate_limiter
 from app.infrastructure.secrets_guard import detect_sensitive_secret
 from app.infrastructure.telemetry import get_metrics, log_assistant_event
@@ -32,8 +36,9 @@ def process_assistant_message(
     principal: Principal,
     correlation_id: str,
     settings: AssistantSettings,
+    authorization_header: Optional[str] = None,
 ) -> AssistantResponse:
-    """Run full trust-boundary pipeline: enabled -> rate limit -> input/secret check -> provider -> RBAC."""
+    """Run full trust-boundary pipeline: enabled -> rate limit -> input/secret check -> provider -> RBAC -> insights."""
     start = time.monotonic()
     metrics = get_metrics()
 
@@ -83,7 +88,7 @@ def process_assistant_message(
             },
         )
 
-    # Secret detection BEFORE invoking any provider (AT-19, INV-05)
+    # Secret detection on message BEFORE invoking any provider (AT-19, INV-05)
     secret_category = detect_sensitive_secret(message_text)
     if secret_category is not None:
         metrics.increment("assistant_sensitive_rejected_total", category=secret_category)
@@ -106,6 +111,13 @@ def process_assistant_message(
                 "correlation_id": correlation_id,
             },
         )
+
+    # Sanitize ephemeral recent_turns against accidental secrets before passing to provider
+    safe_turns: List[Tuple[str, str]] = []
+    if payload.context and payload.context.recent_turns:
+        for turn in payload.context.recent_turns:
+            if detect_sensitive_secret(turn.text) is None:
+                safe_turns.append((turn.role, turn.text))
 
     # Per-identity rate limit BEFORE invoking provider (AT-16)
     limiter = get_rate_limiter(settings.rate_limit_requests, settings.rate_limit_window_seconds)
@@ -159,8 +171,16 @@ def process_assistant_message(
             },
         ) from None
 
-    # Interpret via provider (untrusted output)
-    safe_ctx = SafeContext(role=principal.role, correlation_id=correlation_id)
+    # Interpret via provider (untrusted output, closed non-sensitive context + sanitized ephemeral turns)
+    offline_pending = payload.context.offline_pending_count if payload.context else None
+    safe_ctx = SafeContext(
+        role=principal.role,
+        correlation_id=correlation_id,
+        current_screen=payload.context.current_screen if payload.context else None,
+        last_intent=payload.context.last_intent if payload.context else None,
+        offline_pending_count=offline_pending,
+        recent_turns=tuple(safe_turns),
+    )
     try:
         raw_candidate = provider.interpret(message_text, safe_ctx)
     except ProviderTimeoutError as exc:
@@ -208,10 +228,43 @@ def process_assistant_message(
             },
         ) from None
 
-    # Local validation + independent RBAC authorization
+    use_natural = provider.provider_name == "gemini"
+    compose_fn = getattr(provider, "compose_grounded_reply", None)
+
+    def _run_authorized_insight(intent: str, params: Dict[str, Any]) -> Tuple[str, Optional[str]]:
+        internal_client = build_internal_read_client(
+            settings=settings,
+            authorization_header=authorization_header,
+            correlation_id=correlation_id,
+        )
+        spec = INTENT_REGISTRY.get(intent)
+        composer = None
+        if use_natural and callable(compose_fn):
+            composer = lambda target_intent, facts: compose_fn(
+                message=message_text,
+                safe_context=safe_ctx,
+                intent=target_intent,
+                verified_facts=facts,
+            )
+        return resolve_insight(
+            intent=intent,
+            parameters=params,
+            client=internal_client,
+            default_suggested_target=spec.suggested_target if spec else None,
+            offline_pending_count=offline_pending,
+            composer=composer,
+        )
+
+    # Local validation + independent RBAC authorization + output guardrails
     request_id = str(uuid.uuid4())
     try:
-        response = validate_and_authorize_candidate(raw_candidate, principal, request_id)
+        response = validate_and_authorize_candidate(
+            raw_candidate,
+            principal,
+            request_id,
+            insight_resolver=_run_authorized_insight,
+            allow_natural_reply=use_natural,
+        )
     except AssistantForbiddenError as exc:
         metrics.increment("assistant_rbac_denials_total", role=principal.role)
         metrics.increment("assistant_requests_total", status="403", decision="FORBIDDEN")

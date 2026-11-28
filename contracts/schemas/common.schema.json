@@ -239,6 +239,25 @@
       ],
       "additionalProperties": false
     },
+    "AccountDeleteRequest": {
+      "type": "object",
+      "properties": {
+        "current_password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "writeOnly": true
+        },
+        "confirmation": {
+          "const": "ELIMINAR"
+        }
+      },
+      "required": [
+        "current_password",
+        "confirmation"
+      ],
+      "additionalProperties": false
+    },
     "RecoveryConfirm": {
       "type": "object",
       "properties": {
@@ -310,7 +329,8 @@
           "type": "string",
           "enum": [
             "ACTIVE",
-            "BLOCKED"
+            "BLOCKED",
+            "DELETED"
           ]
         },
         "created_at": {
@@ -1519,43 +1539,155 @@
       ],
       "additionalProperties": false
     },
+    "AssistantScreen": {
+      "type": "string",
+      "enum": [
+        "HOME",
+        "NEW_DIAGNOSIS",
+        "HISTORY",
+        "DIAGNOSIS_DETAIL",
+        "NOTIFICATIONS",
+        "ACCOUNT",
+        "HELP",
+        "ADMIN_DASHBOARD",
+        "ADMIN_USERS",
+        "ADMIN_DIAGNOSES",
+        "ADMIN_CATALOG",
+        "ADMIN_RECOMMENDATIONS",
+        "ADMIN_AUDIT",
+        "ADMIN_MODELS",
+        "ADMIN_MONITORING"
+      ]
+    },
     "AssistantIntent": {
       "type": "string",
       "enum": [
+        "OPEN_HOME",
         "OPEN_NEW_DIAGNOSIS",
         "OPEN_HISTORY",
         "OPEN_RESULTS",
         "OPEN_NOTIFICATIONS",
         "OPEN_PROFILE",
+        "OPEN_ACCOUNT_SECURITY",
+        "OPEN_NOTIFICATION_PREFERENCES",
         "OPEN_HELP",
         "EXPLAIN_CONFIDENCE",
         "EXPLAIN_DIAGNOSIS_STATUS",
         "EXPLAIN_PHOTO_GUIDELINES",
         "EXPLAIN_APP_USAGE",
+        "EXPLAIN_PRIVACY",
+        "EXPLAIN_OFFLINE_QUEUE",
+        "EXPLAIN_CROPS_SCOPE",
+        "EXPLAIN_ACCOUNT_SECURITY",
+        "SUMMARIZE_MY_ACTIVITY",
+        "OPEN_ADMIN_DASHBOARD",
         "OPEN_USER_MANAGEMENT",
         "OPEN_PHYTOSANITARY_CATALOG",
         "OPEN_RECOMMENDATIONS",
         "OPEN_DIAGNOSIS_SUPERVISION",
         "OPEN_AUDIT",
-        "OPEN_MONITORING"
+        "OPEN_MONITORING",
+        "OPEN_MODELS",
+        "ANALYZE_AUDIT",
+        "ANALYZE_MONITORING",
+        "ANALYZE_METRICS",
+        "ANALYZE_USERS",
+        "ANALYZE_MODELS_AND_CATALOG"
       ]
     },
     "AssistantNavigationTarget": {
       "type": "string",
       "enum": [
+        "HOME",
         "NEW_DIAGNOSIS",
         "HISTORY",
         "RESULTS",
         "NOTIFICATIONS",
         "PROFILE",
+        "ACCOUNT_SECURITY",
+        "NOTIFICATION_PREFERENCES",
         "HELP",
+        "ADMIN_DASHBOARD",
         "USER_MANAGEMENT",
         "PHYTOSANITARY_CATALOG",
         "RECOMMENDATIONS",
         "DIAGNOSIS_SUPERVISION",
         "AUDIT",
-        "MONITORING"
+        "MONITORING",
+        "ADMIN_MODELS"
       ]
+    },
+    "AssistantTurn": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "role",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "AssistantContext": {
+      "type": "object",
+      "properties": {
+        "current_screen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssistantScreen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_intent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssistantIntent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "offline_pending_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "recent_turns": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/AssistantTurn"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
     },
     "AssistantMessageRequest": {
       "type": "object",
@@ -1565,6 +1697,16 @@
           "minLength": 1,
           "maxLength": 2000,
           "pattern": "\\S"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssistantContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1615,9 +1757,19 @@
         "message": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 2000
+          "maxLength": 2500
         },
         "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssistantAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suggested_action": {
           "anyOf": [
             {
               "$ref": "#/$defs/AssistantAction"
@@ -1664,7 +1816,17 @@
                   "EXPLAIN_CONFIDENCE",
                   "EXPLAIN_DIAGNOSIS_STATUS",
                   "EXPLAIN_PHOTO_GUIDELINES",
-                  "EXPLAIN_APP_USAGE"
+                  "EXPLAIN_APP_USAGE",
+                  "EXPLAIN_PRIVACY",
+                  "EXPLAIN_OFFLINE_QUEUE",
+                  "EXPLAIN_CROPS_SCOPE",
+                  "EXPLAIN_ACCOUNT_SECURITY",
+                  "SUMMARIZE_MY_ACTIVITY",
+                  "ANALYZE_AUDIT",
+                  "ANALYZE_MONITORING",
+                  "ANALYZE_METRICS",
+                  "ANALYZE_USERS",
+                  "ANALYZE_MODELS_AND_CATALOG"
                 ]
               }
             }

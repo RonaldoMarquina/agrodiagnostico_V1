@@ -1,4 +1,4 @@
-"""Public HTTP router for POST /api/v1/assistant/messages (ADR-0015)."""
+"""Public HTTP router for POST /api/v1/assistant/messages (ADR-0015, ADR-0019)."""
 import uuid
 
 from fastapi import APIRouter, Depends, Request
@@ -24,9 +24,11 @@ def send_assistant_message(
 ) -> AssistantResponse:
     cid = getattr(request.state, "correlation_id", str(uuid.uuid4()))
     settings = get_settings()
+    authorization_header = request.headers.get("authorization")
     return process_assistant_message(
         payload=payload,
         principal=principal,
         correlation_id=cid,
         settings=settings,
+        authorization_header=authorization_header,
     )

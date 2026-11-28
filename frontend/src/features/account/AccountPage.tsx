@@ -80,6 +80,15 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
 
   const [activeTab, setActiveTab] = useState<AccountTab>(initialTab);
 
+  useEffect(() => {
+    const param = searchParams.get('tab');
+    if (param === 'security' || param === 'notifications') {
+      setActiveTab(param);
+    } else if (param === 'profile') {
+      setActiveTab('profile');
+    }
+  }, [searchParams]);
+
   // Estado pestaña Datos personales
   const [profile, setProfile] = useState<ProfileResponse | null>(user);
   const [profileLoading, setProfileLoading] = useState(!user);

@@ -1,4 +1,4 @@
-"""Configuration and readiness checks for the assistant extension (ADR-0015)."""
+"""Configuration and readiness checks for the assistant extension (ADR-0015, ADR-0019)."""
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
@@ -10,9 +10,12 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 
 SERVICE = "assistant"
 VALID_PROVIDERS = {"gemini", "fake"}
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_ISSUER = "agrodiagnostico-identity"
 DEFAULT_AUDIENCE = "agrodiagnostico-api"
+DEFAULT_IDENTITY_INTERNAL_URL = "http://identity:8000"
+DEFAULT_DIAGNOSIS_INTERNAL_URL = "http://diagnosis:8000"
+DEFAULT_NOTIFICATION_INTERNAL_URL = "http://notification:8000"
 RATE_LIMIT_PATTERN = re.compile(r"^\s*(\d+)\s*/\s*(\d+)\s*s?\s*$")
 
 
@@ -68,7 +71,7 @@ class AssistantSettings:
     provider: str = "gemini"
     gemini_api_key: Optional[str] = field(default=None, repr=False)
     gemini_model: str = DEFAULT_GEMINI_MODEL
-    timeout_seconds: float = 10.0
+    timeout_seconds: float = 20.0
     max_input_chars: int = 2000
     max_output_tokens: int = 512
     max_transport_bytes: int = 16384
@@ -78,6 +81,10 @@ class AssistantSettings:
     jwt_public_key_pem: Optional[str] = field(default=None, repr=False)
     jwt_issuer: str = DEFAULT_ISSUER
     jwt_audience: str = DEFAULT_AUDIENCE
+    identity_internal_url: str = DEFAULT_IDENTITY_INTERNAL_URL
+    diagnosis_internal_url: str = DEFAULT_DIAGNOSIS_INTERNAL_URL
+    notification_internal_url: str = DEFAULT_NOTIFICATION_INTERNAL_URL
+    internal_timeout_seconds: float = 3.0
 
     @classmethod
     def from_environment(cls) -> "AssistantSettings":
@@ -87,7 +94,7 @@ class AssistantSettings:
         gemini_api_key = _read_secret("GEMINI_API_KEY", ("GEMINI_API_KEY_FILE",))
         gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
 
-        timeout_seconds = float(os.environ.get("ASSISTANT_TIMEOUT_SECONDS", "10.0"))
+        timeout_seconds = float(os.environ.get("ASSISTANT_TIMEOUT_SECONDS", "20.0"))
         timeout_seconds = max(0.5, min(timeout_seconds, 60.0))
 
         max_input_chars = int(os.environ.get("ASSISTANT_MAX_INPUT_CHARS", "2000"))
@@ -115,6 +122,21 @@ class AssistantSettings:
         jwt_issuer = os.environ.get("JWT_ISSUER", DEFAULT_ISSUER).strip() or DEFAULT_ISSUER
         jwt_audience = os.environ.get("JWT_AUDIENCE", DEFAULT_AUDIENCE).strip() or DEFAULT_AUDIENCE
 
+        identity_internal_url = (
+            os.environ.get("IDENTITY_INTERNAL_URL", DEFAULT_IDENTITY_INTERNAL_URL).strip().rstrip("/")
+            or DEFAULT_IDENTITY_INTERNAL_URL
+        )
+        diagnosis_internal_url = (
+            os.environ.get("DIAGNOSIS_INTERNAL_URL", DEFAULT_DIAGNOSIS_INTERNAL_URL).strip().rstrip("/")
+            or DEFAULT_DIAGNOSIS_INTERNAL_URL
+        )
+        notification_internal_url = (
+            os.environ.get("NOTIFICATION_INTERNAL_URL", DEFAULT_NOTIFICATION_INTERNAL_URL).strip().rstrip("/")
+            or DEFAULT_NOTIFICATION_INTERNAL_URL
+        )
+        internal_timeout_seconds = float(os.environ.get("ASSISTANT_INTERNAL_TIMEOUT_SECONDS", "3.0"))
+        internal_timeout_seconds = max(0.5, min(internal_timeout_seconds, 10.0))
+
         return cls(
             app_env=app_env,
             enabled=enabled,
@@ -131,6 +153,10 @@ class AssistantSettings:
             jwt_public_key_pem=jwt_public_key_pem,
             jwt_issuer=jwt_issuer,
             jwt_audience=jwt_audience,
+            identity_internal_url=identity_internal_url,
+            diagnosis_internal_url=diagnosis_internal_url,
+            notification_internal_url=notification_internal_url,
+            internal_timeout_seconds=internal_timeout_seconds,
         )
 
     def readiness_check(self) -> Tuple[bool, str]:
