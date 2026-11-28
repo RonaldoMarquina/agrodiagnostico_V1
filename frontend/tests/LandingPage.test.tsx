@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../src/app/providers/AuthProvider';
@@ -84,5 +84,42 @@ describe('Etapa 4 (5.1) — Página pública de bienvenida (/)', () => {
     const adminLinks = screen.getAllByRole('link', { name: /panel administrativo|panel admin/i });
     expect(adminLinks.some((el) => el.getAttribute('href') === '/admin')).toBe(true);
     expect(screen.getByRole('link', { name: /Vista agricultor/i })).toHaveAttribute('href', '/inicio');
+  });
+
+  test('controles interactivos de la landing (visor 3D, carrusel, pasos y guía flotante) funcionan y son accesibles', () => {
+    const client = new AgroHttpClient('');
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider client={client}>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    // Visor 3D del hero: cambiar estado a No concluyente
+    fireEvent.click(screen.getByRole('button', { name: 'No concluyente' }));
+    expect(screen.getByText(/Transparencia antes que adivinar/i)).toBeVisible();
+
+    // Carrusel 3D de capacidades: avanzar a la siguiente tarjeta
+    const nextCapBtn = screen.getByRole('button', { name: /Ver siguiente capacidad/i });
+    fireEvent.click(nextCapBtn);
+    expect(screen.getByRole('button', { name: /Ver Cola local sin señal/i })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    // Sección Cómo funciona: cambiar al paso 03
+    fireEvent.click(screen.getByRole('button', { name: /Consulta orientación con citas/i }));
+    expect(screen.getByText(/Recomendación versionada/i)).toBeVisible();
+
+    // Guía rápida flotante: abrir y cerrar con Escape
+    const guideBtn = screen.getByRole('button', { name: /Abrir guía rápida de foto/i });
+    fireEvent.click(guideBtn);
+    expect(screen.getByRole('dialog', { name: /¿Cómo tomar una buena foto\?/i })).toBeVisible();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: /¿Cómo tomar una buena foto\?/i }),
+    ).not.toBeInTheDocument();
   });
 });

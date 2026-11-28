@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  ArrowUpRight,
   Bell,
   Camera,
   HelpCircle,
@@ -18,14 +19,19 @@ import {
 import { AssistantWidget } from '../../features/assistant/AssistantWidget';
 import { httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
 
-const USER_NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { to: '/inicio', label: 'Inicio', shortLabel: 'Inicio', Icon: Home },
   { to: '/diagnosticos/nuevo', label: 'Nuevo diagnóstico', shortLabel: 'Nuevo', Icon: Camera },
   { to: '/historial', label: 'Historial', shortLabel: 'Historial', Icon: History },
   { to: '/notificaciones', label: 'Notificaciones', shortLabel: 'Avisos', Icon: Bell },
+];
+
+const ACCOUNT_NAV_ITEMS = [
   { to: '/cuenta', label: 'Mi cuenta', shortLabel: 'Cuenta', Icon: UserIcon },
   { to: '/ayuda', label: 'Ayuda', shortLabel: 'Ayuda', Icon: HelpCircle },
 ];
+
+const USER_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ...ACCOUNT_NAV_ITEMS];
 
 function formatBadgeCount(count: number): string {
   return count > 99 ? '99+' : String(count);
@@ -55,70 +61,176 @@ function UserLayoutShell({ client }: { client: AgroHttpClient }) {
       {/* Barra lateral escritorio (>= 768 px) */}
       <aside
         aria-label="Navegación principal"
-        className="hidden md:flex md:flex-col md:w-64 md:shrink-0 bg-agro-surface border-r border-agro-border min-h-screen sticky top-0"
+        className="hidden md:flex md:flex-col md:w-64 md:shrink-0 bg-agro-surface border-r border-agro-border h-screen sticky top-0 overflow-y-auto"
       >
-        <div className="p-4 border-b border-agro-border">
-          <Link
-            to="/inicio"
-            className="inline-flex items-center gap-2.5 font-bold text-agro-primary-dark text-lg"
-          >
-            <span className="h-9 w-9 rounded-agro bg-agro-primary-soft text-agro-primary flex items-center justify-center">
+        <div className="px-4 py-4 border-b border-agro-border/80">
+          <Link to="/inicio" className="inline-flex items-center gap-2.5 group">
+            <span className="h-9 w-9 rounded-full bg-gradient-to-br from-[#1B5E20] to-[#2E7D32] text-white flex items-center justify-center shadow-sm shrink-0">
               <Sprout className="h-5 w-5" aria-hidden="true" />
             </span>
-            <span>AgroDiagnóstico</span>
+            <span className="leading-tight">
+              <span className="block font-bold text-agro-primary-dark text-base tracking-tight group-hover:text-agro-primary transition-colors">
+                AgroDiagnóstico
+              </span>
+              <span className="block text-[11px] font-medium text-agro-muted">Apoyo agrícola</span>
+            </span>
           </Link>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
-          {USER_NAV_ITEMS.map(({ to, label, Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-touch rounded-agro font-medium transition-colors ${
-                  isActive
-                    ? 'bg-agro-primary-soft text-agro-primary-dark font-semibold'
-                    : 'text-agro-ink hover:bg-agro-bg'
-                }`
-              }
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{label}</span>
-              </span>
-              {to === '/notificaciones' && hasUnread ? (
-                <span
-                  aria-label={`${unreadCount} notificaciones sin leer`}
-                  className="px-2 py-0.5 rounded-full bg-agro-primary text-white text-xs font-bold leading-none tabular-nums"
-                >
-                  {formatBadgeCount(unreadCount)}
-                </span>
-              ) : null}
-            </NavLink>
-          ))}
+        <nav className="flex-1 p-3 space-y-5">
+          <div className="space-y-1">
+            <p className="px-3.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-agro-muted/80">
+              Principal
+            </p>
+            {PRIMARY_NAV_ITEMS.map(({ to, label, Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `relative flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-touch rounded-xl text-sm transition-colors ${
+                    isActive
+                      ? 'bg-agro-primary-soft text-agro-primary-dark font-semibold'
+                      : 'text-agro-ink font-medium hover:bg-agro-bg'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-agro-primary"
+                      />
+                    ) : null}
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`h-[18px] w-[18px] shrink-0 ${
+                          isActive ? 'text-agro-primary' : 'text-agro-muted'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {to === '/notificaciones' && hasUnread ? (
+                      <span
+                        aria-label={`${unreadCount} notificaciones sin leer`}
+                        className="px-2 py-0.5 rounded-full bg-agro-primary text-white text-xs font-bold leading-none tabular-nums"
+                      >
+                        {formatBadgeCount(unreadCount)}
+                      </span>
+                    ) : null}
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
+
+          <div className="space-y-1">
+            <p className="px-3.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-agro-muted/80">
+              Cuenta
+            </p>
+            {ACCOUNT_NAV_ITEMS.map(({ to, label, Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `relative flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-touch rounded-xl text-sm transition-colors ${
+                    isActive
+                      ? 'bg-agro-primary-soft text-agro-primary-dark font-semibold'
+                      : 'text-agro-ink font-medium hover:bg-agro-bg'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-agro-primary"
+                      />
+                    ) : null}
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`h-[18px] w-[18px] shrink-0 ${
+                          isActive ? 'text-agro-primary' : 'text-agro-muted'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{label}</span>
+                    </span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
 
           {user?.role === 'ADMIN' ? (
-            <div className="pt-3 mt-3 border-t border-agro-border">
+            <div className="pt-3 border-t border-agro-border/80 space-y-1">
+              <p className="px-3.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-agro-muted/80">
+                Administración
+              </p>
               <NavLink
                 to="/admin"
-                className="flex items-center gap-3 px-3.5 py-2.5 min-h-touch rounded-agro font-medium text-agro-primary-dark hover:bg-agro-primary-soft/60"
+                className="flex items-center gap-3 px-3.5 py-2.5 min-h-touch rounded-xl text-sm font-semibold text-agro-primary-dark bg-agro-primary-soft/45 hover:bg-agro-primary-soft transition-colors"
               >
-                <Shield className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <Shield className="h-[18px] w-[18px] shrink-0 text-agro-primary" aria-hidden="true" />
                 <span>Panel de administración</span>
               </NavLink>
             </div>
           ) : null}
         </nav>
 
-        <div className="p-4 border-t border-agro-border space-y-3">
-          <div className="text-sm">
-            <p className="font-semibold text-agro-ink truncate">{user?.display_name}</p>
-            <p className="text-xs text-agro-muted truncate">{user?.email}</p>
+        {/* Tarjeta compacta de enfoque activo antes del perfil */}
+        <div className="px-3 pb-3">
+          <div className="rounded-2xl bg-gradient-to-br from-[#16291D] to-[#1D3927] text-white p-3.5 space-y-2.5 border border-[#2D553B] shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#9CE3AE]">
+                <Sprout className="h-3.5 w-3.5" aria-hidden="true" />
+                Cultivo activo: Papa
+              </span>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-white/70 hover:text-white transition-colors shrink-0"
+              >
+                <span>Portada</span>
+                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+              </Link>
+            </div>
+            <p className="text-[11px] leading-relaxed text-white/75">
+              Toma una foto enfocada de una hoja para recibir orientación revisada.
+            </p>
+            <Link
+              to="/diagnosticos/nuevo"
+              className="inline-flex items-center justify-between w-full px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
+            >
+              <span>Evaluar hoja</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
+        </div>
+
+        <div className="p-3 border-t border-agro-border/80 space-y-2">
+          <Link
+            to="/cuenta"
+            className="flex items-center gap-3 min-w-0 p-2 rounded-xl hover:bg-agro-bg transition-colors"
+          >
+            <span
+              aria-hidden="true"
+              className="h-9 w-9 rounded-full bg-agro-primary-soft border border-agro-primary/25 text-agro-primary-dark font-bold text-sm flex items-center justify-center shrink-0"
+            >
+              {(user?.display_name?.trim().charAt(0) || user?.email?.charAt(0) || 'U').toUpperCase()}
+            </span>
+            <div className="text-sm min-w-0">
+              <p className="font-semibold text-agro-ink truncate leading-tight">
+                {user?.display_name}
+              </p>
+              <p className="text-xs text-agro-muted truncate mt-0.5">{user?.email}</p>
+            </div>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="agro-btn-secondary w-full text-sm justify-start"
+            className="w-full min-h-touch px-3 py-2 rounded-xl border border-agro-border/80 bg-agro-surface text-agro-muted hover:text-agro-error hover:border-agro-error/35 hover:bg-agro-error-bg/40 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             <span>Cerrar sesión</span>
@@ -132,7 +244,7 @@ function UserLayoutShell({ client }: { client: AgroHttpClient }) {
           to="/inicio"
           className="inline-flex items-center gap-2 font-bold text-agro-primary-dark min-h-touch"
         >
-          <span className="h-8 w-8 rounded-agro bg-agro-primary-soft text-agro-primary flex items-center justify-center">
+          <span className="h-8 w-8 rounded-full bg-gradient-to-br from-[#1B5E20] to-[#2E7D32] text-white flex items-center justify-center shadow-sm">
             <Sprout className="h-4 w-4" aria-hidden="true" />
           </span>
           <span>AgroDiagnóstico</span>
@@ -184,7 +296,7 @@ function UserLayoutShell({ client }: { client: AgroHttpClient }) {
 
       <main
         id="contenido-principal"
-        className="flex-1 w-full max-w-5xl mx-auto px-4 py-6 pb-24 md:pb-8"
+        className="flex-1 w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 md:pb-10"
       >
         <Outlet />
       </main>

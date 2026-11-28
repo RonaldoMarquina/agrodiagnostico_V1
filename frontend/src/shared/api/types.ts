@@ -21,7 +21,7 @@ export type {
 };
 
 export type UserRole = 'USER' | 'ADMIN';
-export type UserStatus = 'ACTIVE' | 'BLOCKED';
+export type UserStatus = 'ACTIVE' | 'BLOCKED' | 'DELETED';
 
 export interface ErrorFieldDetail {
   field: string;
@@ -76,6 +76,11 @@ export interface ProfilePatchPayload {
 export interface PasswordChangePayload {
   current_password: string;
   new_password: string;
+}
+
+export interface AccountDeletePayload {
+  current_password: string;
+  confirmation: 'ELIMINAR';
 }
 
 export interface PasswordRecoveryPayload {

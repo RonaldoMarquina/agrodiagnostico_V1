@@ -63,6 +63,7 @@ export interface AuthContextValue {
   clearSessionNotice: () => void;
   login: (email: string, password: string) => Promise<ProfileResponse>;
   logout: () => Promise<void>;
+  clearLocalSession: () => Promise<void>;
   refreshProfile: () => Promise<ProfileResponse | null>;
 }
 
@@ -162,12 +163,16 @@ export function AuthProvider({
     [api, client],
   );
 
-  const logout = useCallback(async () => {
-    const tokens = client.getSessionTokens();
+  const clearLocalSession = useCallback(async () => {
     client.clearSessionTokens();
     setUser(null);
     setSessionNotice(null);
     await runLogoutCleaners();
+  }, [client]);
+
+  const logout = useCallback(async () => {
+    const tokens = client.getSessionTokens();
+    await clearLocalSession();
     if (tokens?.csrfToken) {
       try {
         await api.logout(tokens.csrfToken);
@@ -175,7 +180,7 @@ export function AuthProvider({
         // La sesión en memoria ya quedó revocada localmente
       }
     }
-  }, [api, client]);
+  }, [api, clearLocalSession, client]);
 
   const refreshProfile = useCallback(async (): Promise<ProfileResponse | null> => {
     if (!client.getSessionTokens()) {
@@ -196,9 +201,19 @@ export function AuthProvider({
       clearSessionNotice,
       login,
       logout,
+      clearLocalSession,
       refreshProfile,
     }),
-    [user, isBootstrapping, sessionNotice, clearSessionNotice, login, logout, refreshProfile],
+    [
+      user,
+      isBootstrapping,
+      sessionNotice,
+      clearSessionNotice,
+      login,
+      logout,
+      clearLocalSession,
+      refreshProfile,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

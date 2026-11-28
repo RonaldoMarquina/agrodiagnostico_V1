@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Search,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import type { DiagnosisStatus } from '../../shared/api/types';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
@@ -25,7 +26,7 @@ const FAQ_ITEMS: FaqItem[] = [
     question: '¿Cómo tomo una buena fotografía de una hoja de papa?',
     answer:
       'Enfoca una sola hoja de papa afectada con luz natural uniforme, evitando sombras fuertes, contraluz o movimiento. Usa formatos JPG, PNG o WebP de hasta 10 MB. El formato HEIC/HEIF aún no está habilitado en el servidor.',
-    keywords: 'foto fotografia camara luz enfoque jpg png webp heic tamano 10 mb papa',
+    keywords: 'foto fotografia fotografias camara luz enfoque jpg png webp heic tamano 10 mb papa',
   },
   {
     id: 'official-statuses',
@@ -39,14 +40,14 @@ const FAQ_ITEMS: FaqItem[] = [
     id: 'inconclusive',
     question: '¿Qué significa un resultado NO CONCLUYENTE?',
     answer:
-      'Significa que el sistema prefirió no forzar una enfermedad porque la confianza fue insuficiente (LOW_CONFIDENCE), la imagen no tuvo calidad adecuada (BAD_IMAGE), el cultivo no corresponde a papa en esta versión (UNSUPPORTED_CROP) o la inferencia real aún no está autorizada. Te sugerimos tomar otra fotografía con mejor foco y consultar a un profesional agronómico.',
-    keywords: 'no concluyente low_confidence bad_image unsupported_crop confianza',
+      'Significa que el sistema prefirió no forzar una enfermedad porque la confianza visual fue insuficiente, la imagen no tuvo calidad o nitidez adecuada, el cultivo no corresponde a papa o la inferencia real aún no está autorizada. Te sugerimos tomar otra fotografía con mejor foco y consultar a un profesional agronómico.',
+    keywords: 'no concluyente low_confidence bad_image unsupported_crop confianza estados',
   },
   {
     id: 'clinical-scope',
     question: '¿Qué cultivos cubre hoy y reemplaza a un ingeniero agrónomo?',
     answer:
-      'En esta versión V1 el enfoque activo está dedicado al cultivo de papa; maíz y otros cultivos podrán incorporarse más adelante una vez validados. AgroDiagnóstico es una herramienta de apoyo orientativo basada en un catálogo revisado y nunca sustituye la inspección en campo ni las dosis prescritas por un profesional agronómico.',
+      'Actualmente el enfoque activo está dedicado al cultivo de papa; maíz y otros cultivos podrán incorporarse más adelante una vez validados. AgroDiagnóstico es una herramienta de apoyo orientativo basada en un catálogo revisado y nunca sustituye la inspección en campo ni las dosis prescritas por un profesional agronómico.',
     keywords: 'agronomo profesional medico certeza tratamiento dosis alcance papa maiz cultivos',
   },
   {
@@ -54,7 +55,7 @@ const FAQ_ITEMS: FaqItem[] = [
     question: '¿Qué ocurre si pierdo conexión al enviar una fotografía?',
     answer:
       'Si falla el envío por falta de conectividad, te preguntaremos antes de guardar una copia temporal en este dispositivo (sin contraseñas ni tokens). Podrás reintentar cuando abras nuevamente la aplicación reutilizando la misma clave idempotente para no duplicar diagnósticos. Los archivos locales se purgan al enviarse, al cerrar sesión o tras 24 horas.',
-    keywords: 'conexion offline internet cola indexeddb idempotente 24 horas',
+    keywords: 'conexion sin conexion offline internet cola indexeddb idempotente 24 horas',
   },
   {
     id: 'privacy',
@@ -64,6 +65,13 @@ const FAQ_ITEMS: FaqItem[] = [
     keywords: 'privacidad seguridad fotos entrenar historial eliminar auditoria',
   },
 ];
+
+const QUICK_TOPICS = [
+  { label: 'Fotografías', term: 'foto' },
+  { label: 'Estados', term: 'estados' },
+  { label: 'Sin conexión', term: 'conexión' },
+  { label: 'Privacidad', term: 'privacidad' },
+] as const;
 
 const STATUS_DESCRIPTIONS: { status: DiagnosisStatus; text: string }[] = [
   { status: 'PENDIENTE', text: 'Fotografía recibida y en espera de turno.' },
@@ -89,50 +97,128 @@ export function HelpPage() {
     );
   }, [query]);
 
+  function handleSelectTopic(term: string) {
+    const next = query.trim().toLowerCase() === term.toLowerCase() ? '' : term;
+    setQuery(next);
+    if (next) {
+      const firstMatch = FAQ_ITEMS.find(
+        (item) =>
+          item.question.toLowerCase().includes(next) ||
+          item.answer.toLowerCase().includes(next) ||
+          item.keywords.includes(next),
+      );
+      if (firstMatch) setOpenId(firstMatch.id);
+    }
+  }
+
   return (
     <section aria-labelledby="help-heading" className="space-y-6">
-      {/* Encabezado y buscador inspirados en la referencia Support */}
-      <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
-        <div className="space-y-1">
-          <h1 id="help-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
+      {/* Encabezado banner verde bosque con buscador y temas rápidos */}
+      <div className="relative rounded-2xl bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] text-white p-6 sm:p-7 overflow-hidden shadow-md space-y-5">
+        <div
+          aria-hidden="true"
+          className="agro-grid-dark pointer-events-none absolute inset-0 opacity-50"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-[#4CAF50]/15 blur-2xl"
+        />
+
+        <div className="relative z-10 space-y-1.5 max-w-2xl">
+          <nav aria-label="Ruta de navegación" className="text-xs font-medium text-[#AEE8BC]">
+            <Link to="/inicio" className="hover:text-white transition-colors">
+              Inicio
+            </Link>
+            <span className="mx-1.5 opacity-60" aria-hidden="true">
+              /
+            </span>
+            <span className="text-white/85">Centro de ayuda</span>
+          </nav>
+          <h1 id="help-heading" className="text-2xl sm:text-3xl font-bold tracking-tight">
             Centro de ayuda
           </h1>
-          <p className="text-sm sm:text-base text-agro-muted">
+          <p className="text-sm sm:text-base text-white/80">
             Guía fotográfica para campo, explicación de estados oficiales, privacidad y alcance de
-            AgroDiagnóstico V1.
+            AgroDiagnóstico.
           </p>
         </div>
 
-        <div className="relative">
-          <Search
-            className="h-5 w-5 text-agro-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <label htmlFor="help-search" className="sr-only">
-            Buscar en preguntas frecuentes y guía
-          </label>
-          <input
-            id="help-search"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar sobre fotografías, estados, sin conexión o privacidad..."
-            className="w-full min-h-touch pl-11 pr-4 py-2.5 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink placeholder:text-agro-muted focus:bg-agro-surface focus:border-agro-primary"
-          />
+        <div className="relative z-10 max-w-2xl space-y-3">
+          <div className="relative">
+            <Search
+              className="h-5 w-5 text-agro-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <label htmlFor="help-search" className="sr-only">
+              Buscar en preguntas frecuentes y guía
+            </label>
+            <input
+              id="help-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar sobre fotografías, estados, sin conexión o privacidad..."
+              className="w-full min-h-[46px] pl-11 pr-10 py-2.5 rounded-xl border border-white/20 bg-white text-sm text-agro-ink placeholder:text-agro-muted shadow-sm focus:border-[#9CE3AE]"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg text-agro-muted hover:text-agro-ink hover:bg-agro-bg flex items-center justify-center transition-colors"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-white/70">Temas rápidos:</span>
+            {QUICK_TOPICS.map((topic) => {
+              const active = query.trim().toLowerCase() === topic.term.toLowerCase();
+              return (
+                <button
+                  key={topic.label}
+                  type="button"
+                  onClick={() => handleSelectTopic(topic.term)}
+                  aria-pressed={active}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                    active
+                      ? 'bg-[#2E7D32] text-white border-[#9CE3AE]/60'
+                      : 'bg-white/10 text-white/90 border-white/15 hover:bg-white/20'
+                  }`}
+                >
+                  {topic.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Dos columnas: Acordeón FAQ a la izquierda + Guía rápida y alcance a la derecha */}
+      {/* Dos columnas perfectamente alineadas en cabecera */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-3">
-          <h2 className="text-lg font-bold text-agro-ink">Preguntas frecuentes</h2>
+          <div className="flex items-center justify-between gap-2 min-h-[28px]">
+            <h2 className="text-lg font-bold text-agro-ink">Preguntas frecuentes</h2>
+            <span className="text-xs font-medium text-agro-muted">
+              {filteredFaqs.length} {filteredFaqs.length === 1 ? 'tema' : 'temas'}
+            </span>
+          </div>
 
           {filteredFaqs.length === 0 ? (
-            <div className="rounded-2xl bg-agro-surface border border-agro-border p-6 text-center space-y-2">
+            <div className="rounded-2xl bg-agro-surface border border-agro-border p-6 text-center space-y-3">
               <p className="font-semibold text-agro-ink">No encontramos temas para «{query}»</p>
               <p className="text-sm text-agro-muted">
                 Prueba buscando palabras como «foto», «estados», «no concluyente» o «privacidad».
               </p>
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="agro-btn-secondary rounded-full text-xs"
+              >
+                Ver todas las preguntas
+              </button>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -141,7 +227,11 @@ export function HelpPage() {
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden"
+                    className={`rounded-2xl bg-agro-surface border shadow-sm overflow-hidden transition-colors ${
+                      isOpen
+                        ? 'border-agro-primary/50 ring-1 ring-agro-primary/15'
+                        : 'border-agro-border/90 hover:border-agro-primary/30'
+                    }`}
                   >
                     <h3>
                       <button
@@ -149,12 +239,16 @@ export function HelpPage() {
                         aria-expanded={isOpen}
                         aria-controls={`faq-panel-${item.id}`}
                         onClick={() => setOpenId(isOpen ? '' : item.id)}
-                        className="w-full px-5 py-4 min-h-[56px] text-left flex items-center justify-between gap-3 font-semibold text-sm sm:text-base text-agro-ink hover:bg-agro-bg/50 transition-colors"
+                        className={`w-full px-5 py-4 min-h-[56px] text-left flex items-center justify-between gap-3 font-semibold text-sm sm:text-base transition-colors ${
+                          isOpen
+                            ? 'text-agro-primary-dark bg-agro-primary-soft/25'
+                            : 'text-agro-ink hover:bg-agro-bg/50'
+                        }`}
                       >
                         <span>{item.question}</span>
                         <ChevronDown
-                          className={`h-5 w-5 shrink-0 text-agro-muted transition-transform ${
-                            isOpen ? 'rotate-180 text-agro-primary' : ''
+                          className={`h-5 w-5 shrink-0 transition-transform ${
+                            isOpen ? 'rotate-180 text-agro-primary' : 'text-agro-muted'
                           }`}
                           aria-hidden="true"
                         />
@@ -163,7 +257,7 @@ export function HelpPage() {
                     {isOpen ? (
                       <div
                         id={`faq-panel-${item.id}`}
-                        className="px-5 pb-5 pt-1 text-sm text-agro-muted leading-relaxed space-y-3 border-t border-agro-border/50"
+                        className="px-5 pb-5 pt-3 text-sm text-agro-muted leading-relaxed space-y-3 border-t border-agro-border/60"
                       >
                         <p>{item.answer}</p>
                         {item.showStatuses ? (
@@ -188,47 +282,76 @@ export function HelpPage() {
           )}
         </div>
 
-        {/* Columna derecha: Lista rápida y acciones */}
-        <div className="lg:col-span-5 space-y-4">
-          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
-            <h2 className="text-base font-bold text-agro-ink">Lista rápida antes de fotografiar</h2>
-            <ul className="space-y-2.5 text-sm text-agro-muted">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Limpia el lente y enfoca una sola hoja de papa.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Usa luz natural pareja; evita flash directo y sombras duras.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Guarda la foto en JPG, PNG o WebP (hasta 10 MB).</span>
-              </li>
-            </ul>
+        {/* Columna derecha alineada con Preguntas frecuentes */}
+        <div className="lg:col-span-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 min-h-[28px]">
+            <h2 className="text-lg font-bold text-agro-ink">Guía rápida</h2>
+          </div>
 
-            <div className="pt-2 flex flex-wrap gap-2.5">
-              <Link to="/diagnosticos/nuevo" className="agro-btn-primary rounded-full text-sm">
-                <Camera className="h-4 w-4" aria-hidden="true" />
-                <span>Nuevo diagnóstico</span>
-              </Link>
-              <Link to="/cuenta" className="agro-btn-secondary rounded-full text-sm">
-                <span>Ir a Mi cuenta</span>
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-          </article>
+          <div className="space-y-4">
+            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
+              <h3 className="text-base font-bold text-agro-ink">Lista rápida antes de fotografiar</h3>
+              <ul className="space-y-2.5 text-sm text-agro-muted">
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className="h-4 w-4 text-agro-primary shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>Limpia el lente y enfoca una sola hoja de papa.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className="h-4 w-4 text-agro-primary shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>Usa luz natural pareja; evita flash directo y sombras duras.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className="h-4 w-4 text-agro-primary shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>Guarda la foto en JPG, PNG o WebP (hasta 10 MB).</span>
+                </li>
+              </ul>
 
-          <article className="rounded-2xl bg-agro-primary-soft/60 border border-agro-primary/20 p-5 flex items-start gap-3">
-            <ShieldCheck className="h-5 w-5 text-agro-primary-dark shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="space-y-1 text-sm">
-              <p className="font-semibold text-agro-primary-dark">Apoyo orientativo, no diagnóstico clínico</p>
-              <p className="text-agro-muted text-xs sm:text-sm leading-relaxed">
-                Ante pérdida rápida del cultivo o antes de aplicar agroquímicos, confirma siempre en
-                campo con un profesional agronómico autorizado.
-              </p>
-            </div>
-          </article>
+              <div className="pt-2 flex flex-wrap gap-2.5">
+                <Link to="/diagnosticos/nuevo" className="agro-btn-primary rounded-full text-sm">
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                  <span>Nuevo diagnóstico</span>
+                </Link>
+                <Link to="/cuenta" className="agro-btn-secondary rounded-full text-sm">
+                  <span>Ir a Mi cuenta</span>
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="pt-3 border-t border-agro-border/70">
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-agro-primary-dark hover:text-agro-primary transition-colors"
+                >
+                  <span>Ver portada pública</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            </article>
+
+            <article className="rounded-2xl bg-agro-primary-soft/65 border border-agro-primary/25 border-l-4 border-l-agro-primary p-5 flex items-start gap-3">
+              <span className="h-9 w-9 rounded-xl bg-agro-surface text-agro-primary-dark flex items-center justify-center shrink-0 shadow-sm">
+                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="space-y-1 text-sm">
+                <p className="font-semibold text-agro-primary-dark">
+                  Apoyo orientativo, no diagnóstico clínico
+                </p>
+                <p className="text-agro-muted text-xs sm:text-sm leading-relaxed">
+                  Ante pérdida rápida del cultivo o antes de aplicar agroquímicos, confirma siempre
+                  en campo con un profesional agronómico autorizado.
+                </p>
+              </div>
+            </article>
+          </div>
         </div>
       </div>
     </section>

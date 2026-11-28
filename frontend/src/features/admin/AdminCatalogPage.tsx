@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowUpRight,
   BookOpen,
+  Cpu,
+  FileText,
+  Leaf,
   Loader2,
   Plus,
   RefreshCw,
   Search,
+  ShieldAlert,
   Sprout,
+  X,
 } from 'lucide-react';
 import { z } from 'zod';
 import { createAdminApi } from '../../shared/api/endpoints/admin';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
 import type { AdminProblemItem, ClassCode, CropCode, CropItem } from '../../shared/api/types';
+import { formatDateTimeEs } from '../../shared/lib/formatters';
 import { CROP_LABELS } from '../../shared/messages/diagnosisLabels';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { AccessibleModal } from '../../shared/ui/AccessibleModal';
@@ -69,6 +77,7 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
   const [error, setError] = useState<ResolvedUserError | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [problemCropFilter, setProblemCropFilter] = useState<'ALL' | CropCode>('ALL');
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ResolvedUserError | null>(null);
   const [togglingCode, setTogglingCode] = useState<string | null>(null);
@@ -263,28 +272,73 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
     }
   }
 
+  const existingCropCodes = useMemo(() => new Set(crops.map((c) => c.code)), [crops]);
+  const existingProblemCodes = useMemo(() => new Set(problems.map((p) => p.code)), [problems]);
+
+  const problemsCountByCrop = useMemo(() => {
+    const counts: Record<CropCode, number> = { POTATO: 0, MAIZE: 0 };
+    for (const prob of problems) {
+      counts[prob.crop_code] = (counts[prob.crop_code] ?? 0) + 1;
+    }
+    return counts;
+  }, [problems]);
+
+  const activeCropsCount = crops.filter((c) => c.active).length;
+  const activeProblemsCount = problems.filter((p) => p.active).length;
+  const diseaseCount = problems.filter((p) => p.problem_type === 'DISEASE').length;
+  const healthyCount = problems.length - diseaseCount;
+  const modelSupportedCount = problems.filter((p) => p.model_supported).length;
+
+  function openCropModal() {
+    setCropFormError(null);
+    const firstAvailable: CropCode = !existingCropCodes.has('POTATO')
+      ? 'POTATO'
+      : !existingCropCodes.has('MAIZE')
+        ? 'MAIZE'
+        : 'POTATO';
+    setCropCode(firstAvailable);
+    setCropName('');
+    setCropActive(true);
+    setCropModalOpen(true);
+  }
+
+  function openProblemModal() {
+    setProblemFormError(null);
+    const firstAvailable =
+      V1_PROBLEM_OPTIONS.find((opt) => !existingProblemCodes.has(opt.code))?.code ??
+      'POTATO_EARLY_BLIGHT';
+    setProblemCode(firstAvailable);
+    setProblemName('');
+    setProblemActive(true);
+    setProblemModalOpen(true);
+  }
+
   const q = searchQuery.trim().toLowerCase();
   const filteredCrops = crops.filter(
     (c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q),
   );
-  const filteredProblems = problems.filter(
-    (p) =>
-      !q ||
+  const filteredProblems = problems.filter((p) => {
+    if (problemCropFilter !== 'ALL' && p.crop_code !== problemCropFilter) return false;
+    if (!q) return true;
+    const cropLabel = (CROP_LABELS[p.crop_code] ?? '').toLowerCase();
+    return (
       p.name.toLowerCase().includes(q) ||
       p.code.toLowerCase().includes(q) ||
-      p.crop_code.toLowerCase().includes(q),
-  );
+      p.crop_code.toLowerCase().includes(q) ||
+      cropLabel.includes(q)
+    );
+  });
 
   return (
     <section aria-labelledby="admin-catalog-heading" className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="space-y-1">
           <h1 id="admin-catalog-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
             Catálogo agrícola
           </h1>
           <p className="text-sm text-agro-muted">
-            Administra los cultivos y condiciones fitosanitarias permitidas en la taxonomía V1 (papa
-            y maíz).
+            Administra los cultivos y condiciones fitosanitarias habilitadas en el sistema (papa y
+            maíz).
           </p>
         </div>
 
@@ -300,9 +354,7 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
           </button>
           <button
             type="button"
-            onClick={() =>
-              activeTab === 'crops' ? setCropModalOpen(true) : setProblemModalOpen(true)
-            }
+            onClick={() => (activeTab === 'crops' ? openCropModal() : openProblemModal())}
             className="agro-btn-primary rounded-full text-sm"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -310,6 +362,88 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
           </button>
         </div>
       </div>
+
+      {/* KPIs reales del catálogo */}
+      {!loading && !error ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
+                Cultivos activos
+              </p>
+              <span className="h-8 w-8 rounded-xl bg-agro-primary-soft text-agro-primary flex items-center justify-center shrink-0">
+                <Sprout className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div>
+              <p className="text-3xl font-extrabold text-agro-primary tabular-nums">
+                {activeCropsCount}
+              </p>
+              <p className="text-xs text-agro-muted mt-0.5">
+                De {crops.length} {crops.length === 1 ? 'cultivo registrado' : 'cultivos registrados'}
+              </p>
+            </div>
+          </article>
+
+          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
+                Condiciones activas
+              </p>
+              <span className="h-8 w-8 rounded-xl bg-agro-primary-soft/70 text-agro-primary-dark flex items-center justify-center shrink-0">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div>
+              <p className="text-3xl font-extrabold text-agro-ink tabular-nums">
+                {activeProblemsCount}
+              </p>
+              <p className="text-xs text-agro-muted mt-0.5">
+                De {problems.length}{' '}
+                {problems.length === 1 ? 'condición registrada' : 'condiciones registradas'}
+              </p>
+            </div>
+          </article>
+
+          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
+                Enfermedades
+              </p>
+              <span className="h-8 w-8 rounded-xl bg-agro-warn-bg text-agro-warn flex items-center justify-center shrink-0">
+                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div>
+              <p className="text-3xl font-extrabold text-agro-warn tabular-nums">{diseaseCount}</p>
+              <p className="text-xs text-agro-muted mt-0.5">
+                {healthyCount} {healthyCount === 1 ? 'clase sana' : 'clases sanas'}
+              </p>
+            </div>
+          </article>
+
+          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
+                Soporte del modelo
+              </p>
+              <span className="h-8 w-8 rounded-xl bg-[#16291D]/10 text-[#16291D] flex items-center justify-center shrink-0">
+                <Cpu className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div>
+              <p className="text-3xl font-extrabold text-agro-primary-dark tabular-nums">
+                {modelSupportedCount}
+              </p>
+              <p className="text-xs text-agro-muted mt-0.5">
+                {modelSupportedCount === 0
+                  ? 'Sin clases autorizadas aún'
+                  : `De ${problems.length} clases en catálogo`}
+              </p>
+            </div>
+          </article>
+        </div>
+      ) : null}
 
       {actionSuccess ? <AlertBanner variant="success" message={actionSuccess} /> : null}
       {actionError ? (
@@ -322,7 +456,7 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
       ) : null}
 
       <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden">
-        <div className="px-4 sm:px-6 border-b border-agro-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 sm:px-6 border-b border-agro-border flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div role="tablist" aria-label="Secciones del catálogo" className="flex items-center gap-6">
             <button
               type="button"
@@ -359,22 +493,63 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
             </button>
           </div>
 
-          <div className="relative py-2 sm:w-64">
-            <Search
-              className="h-4 w-4 text-agro-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <label htmlFor="catalog-search" className="sr-only">
-              Buscar en catálogo
-            </label>
-            <input
-              id="catalog-search"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar código o nombre..."
-              className="w-full min-h-touch pl-9 pr-3 py-1.5 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink"
-            />
+          <div className="flex flex-wrap items-center gap-2.5 py-2.5 lg:py-2">
+            {activeTab === 'problems' ? (
+              <div
+                className="inline-flex items-center gap-1 rounded-xl bg-agro-bg p-1 border border-agro-border/70"
+                role="group"
+                aria-label="Filtrar condiciones por cultivo"
+              >
+                {(
+                  [
+                    { value: 'ALL', label: 'Todos' },
+                    { value: 'POTATO', label: 'Papa' },
+                    { value: 'MAIZE', label: 'Maíz' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setProblemCropFilter(opt.value)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      problemCropFilter === opt.value
+                        ? 'bg-agro-surface text-agro-primary-dark shadow-sm'
+                        : 'text-agro-muted hover:text-agro-ink'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="relative flex-1 sm:flex-none sm:w-64">
+              <Search
+                className="h-4 w-4 text-agro-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <label htmlFor="catalog-search" className="sr-only">
+                Buscar en catálogo
+              </label>
+              <input
+                id="catalog-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar código o nombre..."
+                className="w-full min-h-touch pl-9 pr-9 py-1.5 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink placeholder:text-agro-muted focus:bg-agro-surface focus:border-agro-primary"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="h-7 w-7 rounded-lg text-agro-muted hover:text-agro-ink hover:bg-agro-bg flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -392,7 +567,7 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
               <div className="p-4 sm:p-6">
                 <EmptyState
                   title="Sin cultivos registrados"
-                  description="Agrega Papa (POTATO) o Maíz (MAIZE) según la taxonomía V1."
+                  description="Agrega Papa o Maíz al catálogo agrícola o ajusta la búsqueda."
                 />
               </div>
             ) : (
@@ -400,48 +575,87 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-agro-border text-xs font-semibold uppercase tracking-wide text-agro-muted bg-agro-bg/40">
-                      <th className="py-3.5 px-6">Código</th>
-                      <th className="py-3.5 px-4">Nombre</th>
-                      <th className="py-3.5 px-4">Estado</th>
-                      <th className="py-3.5 px-6 text-right">Acción</th>
+                      <th className="py-3.5 px-6 whitespace-nowrap">Cultivo</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Código</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Condiciones</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Estado</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Actualizado</th>
+                      <th className="py-3.5 px-6 text-right whitespace-nowrap">Acción</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-agro-border/70 text-sm">
-                    {filteredCrops.map((crop) => (
-                      <tr key={crop.code} className="hover:bg-agro-bg/50">
-                        <td className="py-3.5 px-6 font-mono font-semibold text-agro-ink">
-                          {crop.code}
-                        </td>
-                        <td className="py-3.5 px-4 font-medium text-agro-ink">{crop.name}</td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              crop.active
-                                ? 'bg-agro-primary-soft text-agro-primary-dark'
-                                : 'bg-agro-bg text-agro-muted border border-agro-border'
-                            }`}
-                          >
-                            {crop.active ? 'Activo' : 'Inactivo'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-6 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleCrop(crop)}
-                            disabled={togglingCode === crop.code}
-                            className="agro-btn-secondary text-xs px-3.5 py-2 rounded-xl"
-                          >
-                            {togglingCode === crop.code ? (
-                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                            ) : crop.active ? (
-                              'Desactivar'
-                            ) : (
-                              'Activar'
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredCrops.map((crop) => {
+                      const count = problemsCountByCrop[crop.code] ?? 0;
+                      return (
+                        <tr key={crop.code} className="hover:bg-agro-bg/50 transition-colors">
+                          <td className="py-3.5 px-6 whitespace-nowrap">
+                            <div className="flex items-center gap-2.5">
+                              <span className="h-8 w-8 rounded-lg bg-agro-primary-soft text-agro-primary flex items-center justify-center shrink-0">
+                                <Leaf className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <span className="font-semibold text-agro-ink">{crop.name}</span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border/80 font-mono text-xs font-semibold text-agro-ink">
+                              {crop.code}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap text-xs text-agro-muted tabular-nums">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProblemCropFilter(crop.code);
+                                setActiveTab('problems');
+                              }}
+                              className="font-medium text-agro-primary-dark hover:underline"
+                            >
+                              {count} {count === 1 ? 'condición' : 'condiciones'}
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                crop.active
+                                  ? 'bg-agro-primary-soft text-agro-primary-dark'
+                                  : 'bg-agro-bg text-agro-muted border border-agro-border'
+                              }`}
+                            >
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  crop.active ? 'bg-agro-primary' : 'bg-agro-muted'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              {crop.active ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-xs text-agro-muted whitespace-nowrap tabular-nums">
+                            {formatDateTimeEs(crop.updated_at)}
+                          </td>
+                          <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleCrop(crop)}
+                              disabled={togglingCode === crop.code}
+                              className={`agro-btn-secondary text-xs px-3.5 py-2 rounded-xl ${
+                                crop.active
+                                  ? 'hover:border-agro-warn/50 hover:text-agro-warn'
+                                  : 'text-agro-primary-dark border-agro-primary/30 hover:bg-agro-primary-soft/50'
+                              }`}
+                            >
+                              {togglingCode === crop.code ? (
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              ) : crop.active ? (
+                                'Desactivar'
+                              ) : (
+                                'Activar'
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -450,7 +664,7 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
             <div className="p-4 sm:p-6">
               <EmptyState
                 title="Sin condiciones registradas"
-                description="Registra una de las siete condiciones candidatas para papa y maíz."
+                description="Registra una de las condiciones para papa y maíz o ajusta los filtros."
               />
             </div>
           ) : (
@@ -458,42 +672,77 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-agro-border text-xs font-semibold uppercase tracking-wide text-agro-muted bg-agro-bg/40">
-                    <th className="py-3.5 px-6">Código</th>
-                    <th className="py-3.5 px-4">Nombre</th>
-                    <th className="py-3.5 px-4">Cultivo</th>
-                    <th className="py-3.5 px-4">Tipo</th>
-                    <th className="py-3.5 px-4">Estado</th>
-                    <th className="py-3.5 px-6 text-right">Acción</th>
+                    <th className="py-3.5 px-6 whitespace-nowrap">Condición</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Código</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Cultivo</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Tipo</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Soporte IA</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Estado</th>
+                    <th className="py-3.5 px-6 text-right whitespace-nowrap">Acción</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-agro-border/70 text-sm">
                   {filteredProblems.map((prob) => (
-                    <tr key={prob.code} className="hover:bg-agro-bg/50">
-                      <td className="py-3.5 px-6 font-mono text-xs font-semibold text-agro-ink">
-                        {prob.code}
+                    <tr key={prob.code} className="hover:bg-agro-bg/50 transition-colors">
+                      <td className="py-3.5 px-6 font-semibold text-agro-ink">{prob.name}</td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border/80 font-mono text-[11px] font-semibold text-agro-muted">
+                          {prob.code}
+                        </span>
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-agro-ink">{prob.name}</td>
-                      <td className="py-3.5 px-4 text-agro-muted">{CROP_LABELS[prob.crop_code]}</td>
-                      <td className="py-3.5 px-4 text-xs text-agro-muted">
-                        {prob.problem_type === 'HEALTHY' ? 'Sano' : 'Enfermedad'}
+                      <td className="py-3.5 px-4 whitespace-nowrap text-agro-ink text-xs font-medium">
+                        {CROP_LABELS[prob.crop_code]}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {prob.problem_type === 'HEALTHY' ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-primary-soft/70 text-agro-primary-dark">
+                            Sano
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-warn-bg text-agro-warn">
+                            Enfermedad
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {prob.model_supported ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#16291D]/10 text-[#16291D]">
+                            <Cpu className="h-3 w-3" aria-hidden="true" />
+                            Soportada
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-agro-bg border border-agro-border text-agro-muted">
+                            Solo catálogo
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                             prob.active
                               ? 'bg-agro-primary-soft text-agro-primary-dark'
                               : 'bg-agro-bg text-agro-muted border border-agro-border'
                           }`}
                         >
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              prob.active ? 'bg-agro-primary' : 'bg-agro-muted'
+                            }`}
+                            aria-hidden="true"
+                          />
                           {prob.active ? 'Activa' : 'Inactiva'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-6 text-right">
+                      <td className="py-3.5 px-6 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => void handleToggleProblem(prob)}
                           disabled={togglingCode === prob.code}
-                          className="agro-btn-secondary text-xs px-3.5 py-2 rounded-xl"
+                          className={`agro-btn-secondary text-xs px-3.5 py-2 rounded-xl ${
+                            prob.active
+                              ? 'hover:border-agro-warn/50 hover:text-agro-warn'
+                              : 'text-agro-primary-dark border-agro-primary/30 hover:bg-agro-primary-soft/50'
+                          }`}
                         >
                           {togglingCode === prob.code ? (
                             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -513,14 +762,45 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
         </div>
       </div>
 
+      {/* Acceso relacionado a recomendaciones versionadas */}
+      <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3">
+          <span className="h-9 w-9 rounded-xl bg-agro-primary-soft text-agro-primary flex items-center justify-center shrink-0">
+            <FileText className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-agro-ink">
+              Guías y recomendaciones versionadas por condición
+            </p>
+            <p className="text-xs text-agro-muted">
+              Cada condición activa puede tener versiones revisadas con fuentes bibliográficas en el
+              módulo de recomendaciones.
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/admin/recomendaciones"
+          className="agro-btn-secondary rounded-xl text-xs px-3.5 py-2 shrink-0 self-start sm:self-auto"
+        >
+          <span>Gestionar recomendaciones</span>
+          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+
       {/* Modal Nuevo Cultivo */}
       <AccessibleModal
         open={cropModalOpen}
-        title="Registrar cultivo V1"
+        title="Registrar cultivo"
         onClose={() => setCropModalOpen(false)}
       >
         <form onSubmit={handleCreateCrop} noValidate className="space-y-4">
           {cropFormError ? <AlertBanner variant="error" message={cropFormError} /> : null}
+          {existingCropCodes.size >= 2 ? (
+            <AlertBanner
+              variant="info"
+              message="Todos los códigos de cultivo admitidos (Papa y Maíz) ya están registrados en el catálogo."
+            />
+          ) : null}
           <div className="space-y-1.5">
             <label htmlFor="crop-code" className="block text-sm font-semibold text-agro-ink">
               Código de cultivo
@@ -531,8 +811,12 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
               onChange={(e) => setCropCode(e.target.value as CropCode)}
               className="agro-input"
             >
-              <option value="POTATO">POTATO (Papa)</option>
-              <option value="MAIZE">MAIZE (Maíz)</option>
+              <option value="POTATO">
+                POTATO (Papa){existingCropCodes.has('POTATO') ? ' — ya registrado' : ''}
+              </option>
+              <option value="MAIZE">
+                MAIZE (Maíz){existingCropCodes.has('MAIZE') ? ' — ya registrado' : ''}
+              </option>
             </select>
           </div>
           <div className="space-y-1.5">
@@ -577,11 +861,17 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
       {/* Modal Nueva Condición */}
       <AccessibleModal
         open={problemModalOpen}
-        title="Registrar condición fitosanitaria V1"
+        title="Registrar condición fitosanitaria"
         onClose={() => setProblemModalOpen(false)}
       >
         <form onSubmit={handleCreateProblem} noValidate className="space-y-4">
           {problemFormError ? <AlertBanner variant="error" message={problemFormError} /> : null}
+          {existingProblemCodes.size >= V1_PROBLEM_OPTIONS.length ? (
+            <AlertBanner
+              variant="info"
+              message="Todas las condiciones fitosanitarias admitidas ya se encuentran registradas."
+            />
+          ) : null}
           <div className="space-y-1.5">
             <label htmlFor="problem-code" className="block text-sm font-semibold text-agro-ink">
               Código de condición
@@ -595,6 +885,7 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
               {V1_PROBLEM_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
                   {opt.label}
+                  {existingProblemCodes.has(opt.code) ? ' — ya registrada' : ''}
                 </option>
               ))}
             </select>

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   FileCheck2,
   Loader2,
   Plus,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import { z } from 'zod';
 import { createAdminApi } from '../../shared/api/endpoints/admin';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
 import type { CatalogRecommendationItem, ClassCode } from '../../shared/api/types';
 import { formatDateTimeEs } from '../../shared/lib/formatters';
+import { CLASS_LABELS } from '../../shared/messages/diagnosisLabels';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { AccessibleModal } from '../../shared/ui/AccessibleModal';
 import { AlertBanner } from '../../shared/ui/AlertBanner';
@@ -25,6 +28,10 @@ const PROBLEM_CODES: ClassCode[] = [
   'MAIZE_LEAF_BLIGHT',
   'MAIZE_GRAY_LEAF_SPOT',
 ];
+
+function getConditionLabel(code: ClassCode): string {
+  return CLASS_LABELS[code]?.title ?? code;
+}
 
 function splitNonEmptyLines(raw: string): string[] {
   return raw
@@ -80,6 +87,7 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
   const api = useMemo(() => createAdminApi(client), [client]);
 
   const [problemFilter, setProblemFilter] = useState<'ALL' | ClassCode>('ALL');
+  const [activeFilter, setActiveFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [items, setItems] = useState<CatalogRecommendationItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -238,39 +246,99 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
     }
   }
 
-  const selected = items.find((item) => item.id === selectedId) ?? null;
+  const visibleItems = useMemo(() => {
+    if (activeFilter === 'ALL') return items;
+    return items.filter((item) => (activeFilter === 'ACTIVE' ? item.active : !item.active));
+  }, [items, activeFilter]);
+
+  const activeByCode = useMemo(() => {
+    const map = new Map<ClassCode, CatalogRecommendationItem>();
+    for (const item of items) {
+      if (item.active && !map.has(item.problem_code)) {
+        map.set(item.problem_code, item);
+      }
+    }
+    return map;
+  }, [items]);
+
+  const selected =
+    visibleItems.find((item) => item.id === selectedId) ?? visibleItems[0] ?? null;
+
+  function openCreateForCondition(code?: ClassCode) {
+    setFormErrors({});
+    if (code) {
+      setProblemCode(code);
+    } else if (problemFilter !== 'ALL') {
+      setProblemCode(problemFilter);
+    }
+    setReviewedAt(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+    setCreateOpen(true);
+  }
 
   return (
     <section aria-labelledby="admin-recs-heading" className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="space-y-1">
-          <h1 id="admin-recs-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
-            Recomendaciones versionadas
-          </h1>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div className="space-y-1 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 id="admin-recs-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
+              Recomendaciones versionadas
+            </h1>
+            {!loading && !error ? (
+              <span className="px-3 py-1 rounded-full bg-agro-primary-soft text-agro-primary-dark text-xs font-bold tabular-nums">
+                {items.length} {items.length === 1 ? 'versión' : 'versiones'}
+              </span>
+            ) : null}
+          </div>
           <p className="text-sm text-agro-muted">
-            Publicación controlada de guías agronómicas: toda versión exige fuentes bibliográficas y
-            evidencia de revisión humana (sin dosis sin validar).
+            Publicación controlada de guías agronómicas con trazabilidad de fuentes y revisión
+            humana.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => void loadRecommendations(problemFilter)}
             disabled={loading}
-            className="agro-btn-secondary rounded-xl text-sm px-3"
+            className="agro-btn-secondary rounded-xl text-sm px-3.5 whitespace-nowrap"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Actualizar</span>
           </button>
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
-            className="agro-btn-primary rounded-full text-sm"
+            onClick={() => openCreateForCondition()}
+            className="agro-btn-primary rounded-full text-sm whitespace-nowrap"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Nueva recomendación</span>
           </button>
+        </div>
+      </div>
+
+      {/* Franja compacta de política editorial */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] px-4 py-3.5 sm:px-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-white shadow-sm">
+        <div className="flex items-start sm:items-center gap-3">
+          <span className="h-9 w-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+            <ShieldCheck className="h-4 w-4 text-[#9CE3AE]" aria-hidden="true" />
+          </span>
+          <div className="space-y-0.5">
+            <p className="text-sm font-semibold text-white">
+              Criterios obligatorios antes de publicar orientación
+            </p>
+            <p className="text-xs text-white/80 leading-relaxed">
+              Toda versión exige fuentes bibliográficas verificables y evidencia de revisión humana.
+              No incluyas dosis ni tratamientos químicos sin respaldo aprobado.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#C8F3D2]">
+            Citas verificadas
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#C8F3D2]">
+            Revisión humana
+          </span>
         </div>
       </div>
 
@@ -284,49 +352,144 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
         />
       ) : null}
 
-      {/* Filtro por condición */}
-      <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="rec-problem-filter" className="text-sm font-semibold text-agro-ink">
-          Filtrar por condición:
-        </label>
-        <select
-          id="rec-problem-filter"
-          value={problemFilter}
-          onChange={(e) => setProblemFilter(e.target.value as 'ALL' | ClassCode)}
-          className="min-h-touch px-3.5 py-2 rounded-xl border border-agro-border bg-agro-surface text-sm text-agro-ink"
-        >
-          <option value="ALL">Todas las condiciones</option>
-          {PROBLEM_CODES.map((code) => (
-            <option key={code} value={code}>
-              {code}
-            </option>
-          ))}
-        </select>
+      {/* Barra de filtros unificada */}
+      <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm px-4 py-3.5 sm:px-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label htmlFor="rec-problem-filter" className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
+            Condición
+          </label>
+          <select
+            id="rec-problem-filter"
+            value={problemFilter}
+            onChange={(e) => setProblemFilter(e.target.value as 'ALL' | ClassCode)}
+            className="min-h-touch px-3.5 py-2 rounded-xl border border-agro-border bg-agro-bg/50 text-sm text-agro-ink focus:bg-agro-surface focus:border-agro-primary"
+          >
+            <option value="ALL">Todas las condiciones</option>
+            {PROBLEM_CODES.map((code) => (
+              <option key={code} value={code}>
+                {getConditionLabel(code)} ({code})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex items-center gap-1 rounded-xl bg-agro-bg p-1 border border-agro-border/70"
+            role="group"
+            aria-label="Filtrar recomendaciones por estado"
+          >
+            {(
+              [
+                { value: 'ALL', label: 'Todas' },
+                { value: 'ACTIVE', label: 'Activas' },
+                { value: 'INACTIVE', label: 'Inactivas' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setActiveFilter(opt.value)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                  activeFilter === opt.value
+                    ? 'bg-agro-surface text-agro-primary-dark shadow-sm'
+                    : 'text-agro-muted hover:text-agro-ink'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {problemFilter !== 'ALL' || activeFilter !== 'ALL' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setProblemFilter('ALL');
+                setActiveFilter('ALL');
+              }}
+              className="min-h-touch px-2.5 py-1.5 rounded-xl text-xs font-semibold text-agro-primary-dark hover:bg-agro-primary-soft/60 transition-colors"
+            >
+              Limpiar
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {loading ? (
         <LoadingState label="Cargando recomendaciones del catálogo..." />
       ) : error ? (
         <ErrorState error={error} onRetry={() => void loadRecommendations(problemFilter)} />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="Sin recomendaciones registradas"
-          description="Crea la primera versión revisada con citas bibliográficas válidas."
-          action={
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="agro-btn-primary rounded-full"
-            >
-              Nueva recomendación
-            </button>
-          }
-        />
+      ) : visibleItems.length === 0 ? (
+        <div className="space-y-5">
+          <EmptyState
+            title="Sin recomendaciones registradas"
+            description="Crea la primera versión revisada con citas bibliográficas válidas para publicarla en los diagnósticos."
+            action={
+              <button
+                type="button"
+                onClick={() => openCreateForCondition()}
+                className="agro-btn-primary rounded-full"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Nueva recomendación</span>
+              </button>
+            }
+          />
+
+          {/* Panel de cobertura por condición del catálogo */}
+          {problemFilter === 'ALL' && activeFilter === 'ALL' ? (
+            <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-agro-ink">
+                    Cobertura editorial del catálogo ({activeByCode.size} de {PROBLEM_CODES.length})
+                  </h2>
+                  <p className="text-xs text-agro-muted">
+                    Selecciona cualquier condición pendiente para redactar y publicar su primera guía
+                    revisada.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {PROBLEM_CODES.map((code) => {
+                  const activeRec = activeByCode.get(code);
+                  return (
+                    <div
+                      key={code}
+                      className="rounded-xl border border-agro-border/80 bg-agro-bg/35 p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-semibold text-agro-ink truncate" title={getConditionLabel(code)}>
+                          {getConditionLabel(code)}
+                        </p>
+                        <p className="font-mono text-[11px] text-agro-muted truncate">{code}</p>
+                      </div>
+                      {activeRec ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-agro-primary-soft text-agro-primary-dark text-[11px] font-semibold shrink-0">
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          v{activeRec.version}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openCreateForCondition(code)}
+                          className="px-2.5 py-1.5 rounded-lg border border-agro-primary/30 bg-agro-surface text-agro-primary-dark hover:bg-agro-primary-soft/60 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          Crear guía
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Lista de versiones (izquierda) */}
           <div className="lg:col-span-5 space-y-2.5">
-            {items.map((item) => {
+            {visibleItems.map((item) => {
               const isSelected = selected?.id === item.id;
               return (
                 <article
@@ -343,11 +506,11 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
                     className="w-full text-left space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-agro-primary-dark">
-                        {item.problem_code} · v{item.version}
+                      <span className="text-xs font-semibold text-agro-primary-dark truncate">
+                        {getConditionLabel(item.problem_code)} · v{item.version}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
                           item.active
                             ? 'bg-agro-primary-soft text-agro-primary-dark'
                             : 'bg-agro-bg text-agro-muted border border-agro-border'
@@ -358,6 +521,7 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
                     </div>
                     <p className="font-semibold text-agro-ink text-sm">{item.title}</p>
                     <p className="text-xs text-agro-muted line-clamp-2">{item.summary}</p>
+                    <p className="font-mono text-[11px] text-agro-muted/85">{item.problem_code}</p>
                   </button>
                 </article>
               );
@@ -370,10 +534,13 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-agro-border pb-4">
                   <div className="space-y-1">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-agro-primary-dark">
-                      <FileCheck2 className="h-4 w-4" aria-hidden="true" />
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-agro-primary-dark">
+                      <FileCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>
-                        Vista previa · {selected.problem_code} · v{selected.version}
+                        {getConditionLabel(selected.problem_code)} · v{selected.version}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-agro-bg border border-agro-border font-mono text-[11px] text-agro-muted">
+                        {selected.problem_code}
                       </span>
                     </span>
                     <h2 className="text-xl font-bold text-agro-ink">{selected.title}</h2>
@@ -383,7 +550,7 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
                     type="button"
                     onClick={() => void handleToggleActive(selected)}
                     disabled={togglingId === selected.id}
-                    className="agro-btn-secondary text-xs px-3.5 py-2 rounded-xl"
+                    className="agro-btn-secondary text-xs px-3.5 py-2 rounded-xl whitespace-nowrap"
                   >
                     {togglingId === selected.id ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -455,7 +622,7 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
             >
               {PROBLEM_CODES.map((code) => (
                 <option key={code} value={code}>
-                  {code}
+                  {getConditionLabel(code)} ({code})
                 </option>
               ))}
             </select>

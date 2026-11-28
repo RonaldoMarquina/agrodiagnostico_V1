@@ -87,6 +87,7 @@ export function PasswordRecoveryPage({ client = httpClient }: { client?: AgroHtt
   return (
     <AuthSplitShell
       headingId="recovery-heading"
+      badgeLabel="Recuperación"
       heroTitle="Recupera el acceso a tu cuenta."
       heroDescription="Ingresa el correo con el que te registraste para recibir un código temporal de restablecimiento de contraseña."
       highlights={RECOVERY_HIGHLIGHTS}
@@ -185,7 +186,7 @@ export function PasswordRecoveryPage({ client = httpClient }: { client?: AgroHtt
         </form>
       )}
 
-      <div className="text-sm text-center text-agro-muted space-y-1.5">
+      <div className="text-sm text-center text-agro-muted space-y-2.5 pt-1">
         <p>
           ¿Recordaste tu contraseña?{' '}
           <Link
@@ -196,14 +197,15 @@ export function PasswordRecoveryPage({ client = httpClient }: { client?: AgroHtt
           </Link>
         </p>
         {!submittedMessage ? (
-          <p>
+          <div className="pt-2 border-t border-agro-border/70">
             <Link
               to="/restablecer-contrasena"
-              className="text-xs font-medium text-agro-muted hover:text-agro-primary-dark underline underline-offset-2"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-agro-primary-dark hover:text-agro-primary underline underline-offset-2"
             >
-              Ya tengo un código de recuperación
+              <span>Ya tengo un código de recuperación</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
-          </p>
+          </div>
         ) : null}
       </div>
     </AuthSplitShell>

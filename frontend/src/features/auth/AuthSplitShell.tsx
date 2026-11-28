@@ -9,11 +9,11 @@ export interface AuthHighlightItem {
 
 /**
  * Contenedor split-screen compartido por las cuatro pantallas de autenticación
- * (/login, /registro, /recuperar-contrasena, /restablecer-contrasena)
- * siguiendo la referencia visual aprobada y los tokens §14.4.
+ * (/login, /registro, /recuperar-contrasena, /restablecer-contrasena).
  */
 export function AuthSplitShell({
   headingId,
+  badgeLabel = 'Acceso seguro',
   heroTitle,
   heroDescription,
   highlights,
@@ -22,6 +22,7 @@ export function AuthSplitShell({
   children,
 }: {
   headingId: string;
+  badgeLabel?: string;
   heroTitle: string;
   heroDescription: string;
   highlights: AuthHighlightItem[];
@@ -30,37 +31,53 @@ export function AuthSplitShell({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={headingId} className="py-2 sm:py-6">
-      <div className="mx-auto max-w-5xl rounded-[24px] border border-agro-border bg-agro-surface shadow-[0_20px_60px_-24px_rgba(27,94,32,0.22)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* Panel izquierdo verde bosque */}
-        <div className="lg:col-span-5 bg-gradient-to-br from-agro-primary via-agro-primary-dark to-[#0F3315] text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-8">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2.5">
-              <span className="h-10 w-10 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center">
-                <Sprout className="h-5 w-5 text-white" aria-hidden="true" />
+    <section aria-labelledby={headingId} className="w-full py-2 sm:py-6">
+      <div className="mx-auto max-w-5xl rounded-[26px] border border-agro-border/90 bg-agro-surface shadow-[0_24px_64px_-24px_rgba(22,41,29,0.24)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+        {/* Panel izquierdo verde bosque profundo unificado */}
+        <div className="relative overflow-hidden lg:col-span-5 bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-8">
+          <div
+            aria-hidden="true"
+            className="agro-grid-dark pointer-events-none absolute inset-0 opacity-45"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-[#4CAF50]/18 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-20 h-56 w-56 rounded-full bg-[#9CE3AE]/10 blur-3xl"
+          />
+
+          <div className="relative z-10 space-y-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2.5">
+                <span className="h-10 w-10 rounded-full bg-gradient-to-br from-[#1B5E20] to-[#2E7D32] border border-white/15 flex items-center justify-center shadow-sm">
+                  <Sprout className="h-5 w-5 text-white" aria-hidden="true" />
+                </span>
+                <span className="text-lg font-bold tracking-tight">AgroDiagnóstico</span>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#C8F3D2]">
+                {badgeLabel}
               </span>
-              <span className="text-lg font-bold tracking-tight">AgroDiagnóstico</span>
             </div>
 
             <div className="space-y-3">
-              <p className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight uppercase">
+              <p className="text-2xl sm:text-[28px] font-extrabold leading-tight tracking-tight">
                 {heroTitle}
               </p>
-              <p className="text-sm sm:text-base text-white/85 leading-relaxed">
-                {heroDescription}
-              </p>
+              <p className="text-sm text-white/80 leading-relaxed">{heroDescription}</p>
             </div>
           </div>
 
-          <ul className="space-y-4">
+          <ul className="relative z-10 space-y-4">
             {highlights.map(({ title, description, Icon }) => (
               <li key={title} className="flex items-start gap-3.5">
-                <span className="h-11 w-11 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0 shadow-sm">
+                <span className="h-10 w-10 rounded-xl bg-white/10 border border-white/15 text-[#9CE3AE] flex items-center justify-center shrink-0">
                   <Icon className="h-5 w-5" aria-hidden={true} />
                 </span>
                 <div className="space-y-0.5">
-                  <p className="font-semibold text-sm sm:text-base text-white">{title}</p>
-                  <p className="text-xs sm:text-sm text-white/80 leading-snug">{description}</p>
+                  <p className="font-semibold text-sm text-white">{title}</p>
+                  <p className="text-xs text-white/75 leading-relaxed">{description}</p>
                 </div>
               </li>
             ))}

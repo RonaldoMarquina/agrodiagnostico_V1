@@ -17,8 +17,10 @@ import {
   CloudOff,
   ImagePlus,
   Loader2,
+  Lock,
   RefreshCw,
   ScanLine,
+  ShieldCheck,
   Sparkles,
   Sprout,
   SwitchCamera,
@@ -503,21 +505,51 @@ export function NewDiagnosisPage({
   return (
     <section aria-labelledby="new-diagnosis-heading" className="space-y-6">
       {/* Encabezado */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="space-y-1">
           <Link
             to="/inicio"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-agro-muted hover:text-agro-primary-dark min-h-touch"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-agro-muted hover:text-agro-primary-dark transition-colors"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Volver al inicio</span>
           </Link>
-          <h1 id="new-diagnosis-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
+          <h1
+            id="new-diagnosis-heading"
+            className="text-2xl sm:text-[30px] font-bold tracking-tight text-agro-ink"
+          >
             Nuevo diagnóstico
           </h1>
           <p className="text-sm sm:text-base text-agro-muted">
-            Selecciona una fotografía nítida de una hoja de papa para iniciar la evaluación.
+            Selecciona o captura una fotografía nítida de una hoja de papa para iniciar la
+            evaluación.
           </p>
+        </div>
+
+        {/* Indicador compacto de avance del envío */}
+        <div
+          aria-live="polite"
+          className="inline-flex items-center gap-2 self-start sm:self-end rounded-full bg-agro-surface border border-agro-border px-3.5 py-2 text-xs font-semibold shadow-sm"
+        >
+          <span
+            className={`inline-flex items-center gap-1.5 ${
+              optimized ? 'text-agro-primary-dark' : 'text-agro-ink'
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                optimized ? 'bg-agro-primary' : 'bg-agro-primary/50'
+              }`}
+              aria-hidden="true"
+            />
+            {optimized ? 'Foto lista' : '1. Elegir foto'}
+          </span>
+          <span className="text-agro-border" aria-hidden="true">
+            /
+          </span>
+          <span className={optimized ? 'text-agro-ink' : 'text-agro-muted'}>
+            2. Enviar análisis
+          </span>
         </div>
       </div>
 
@@ -563,22 +595,42 @@ export function NewDiagnosisPage({
             onDrop={handleDrop}
             className={`relative rounded-[20px] min-h-[290px] sm:min-h-[340px] flex flex-col items-center justify-center p-6 overflow-hidden transition-colors border-2 ${
               isDragging
-                ? 'border-agro-primary bg-agro-primary-soft/60'
-                : 'border-dashed border-agro-border bg-gradient-to-b from-[#E7F0E8] via-[#EFF5F0] to-[#E2ECE3]'
+                ? 'border-agro-primary bg-agro-primary-soft/75'
+                : 'border-dashed border-agro-primary/30 bg-gradient-to-b from-[#E5F1E7] via-[#EEF6EF] to-[#DFECE1]'
             }`}
           >
-            {/* Esquinas del visor fotográfico inspiradas en la pantalla Recognition */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-5 sm:inset-7 flex flex-col justify-between"
+              className="agro-grid-light pointer-events-none absolute inset-0 opacity-70"
+            />
+            {/* Esquinas del visor fotográfico con contraste visible */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-4 sm:inset-6 flex flex-col justify-between"
             >
               <div className="flex justify-between">
-                <span className="h-8 w-8 border-t-[3px] border-l-[3px] border-white/95 rounded-tl-2xl" />
-                <span className="h-8 w-8 border-t-[3px] border-r-[3px] border-white/95 rounded-tr-2xl" />
+                <span
+                  className={`h-8 w-8 border-t-[3px] border-l-[3px] rounded-tl-2xl transition-colors ${
+                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  }`}
+                />
+                <span
+                  className={`h-8 w-8 border-t-[3px] border-r-[3px] rounded-tr-2xl transition-colors ${
+                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  }`}
+                />
               </div>
               <div className="flex justify-between">
-                <span className="h-8 w-8 border-b-[3px] border-l-[3px] border-white/95 rounded-bl-2xl" />
-                <span className="h-8 w-8 border-b-[3px] border-r-[3px] border-white/95 rounded-br-2xl" />
+                <span
+                  className={`h-8 w-8 border-b-[3px] border-l-[3px] rounded-bl-2xl transition-colors ${
+                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  }`}
+                />
+                <span
+                  className={`h-8 w-8 border-b-[3px] border-r-[3px] rounded-br-2xl transition-colors ${
+                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  }`}
+                />
               </div>
             </div>
 
@@ -681,8 +733,8 @@ export function NewDiagnosisPage({
                     Enfoca una hoja de papa
                   </p>
                   <p className="text-xs sm:text-sm text-agro-muted">
-                    Activa tu cámara para tomar una foto en vivo, o sube una imagen desde tu
-                    galería o archivos (JPG, PNG o WebP hasta 10 MB).
+                    Arrastra una foto aquí, activa tu cámara en vivo o súbela desde tu galería o
+                    archivos (JPG, PNG o WebP hasta 10 MB).
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -739,17 +791,22 @@ export function NewDiagnosisPage({
                 type="button"
                 onClick={() => setSelectedCrop('AUTO')}
                 aria-pressed={selectedCrop === 'AUTO'}
-                className={`min-h-[52px] px-4 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5 ${
+                className={`min-h-[54px] px-4 py-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
                   selectedCrop === 'AUTO'
-                    ? 'border-agro-primary bg-agro-primary-soft text-agro-primary-dark font-semibold'
+                    ? 'border-agro-primary bg-agro-primary-soft text-agro-primary-dark font-semibold shadow-sm'
                     : 'border-agro-border bg-agro-surface text-agro-ink hover:bg-agro-bg'
                 }`}
               >
-                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <div>
-                  <span className="block text-sm">Automático</span>
-                  <span className="block text-xs opacity-80">Recomendado</span>
-                </div>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="block text-sm">Automático</span>
+                    <span className="block text-xs opacity-80">Recomendado</span>
+                  </span>
+                </span>
+                {selectedCrop === 'AUTO' ? (
+                  <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0" aria-hidden="true" />
+                ) : null}
               </button>
 
               {cropsLoading ? (
@@ -787,17 +844,25 @@ export function NewDiagnosisPage({
                         type="button"
                         onClick={() => setSelectedCrop('POTATO')}
                         aria-pressed={selectedCrop === 'POTATO'}
-                        className={`min-h-[52px] px-4 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5 ${
+                        className={`min-h-[54px] px-4 py-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
                           selectedCrop === 'POTATO'
-                            ? 'border-agro-primary bg-agro-primary-soft text-agro-primary-dark font-semibold'
+                            ? 'border-agro-primary bg-agro-primary-soft text-agro-primary-dark font-semibold shadow-sm'
                             : 'border-agro-border bg-agro-surface text-agro-ink hover:bg-agro-bg'
                         }`}
                       >
-                        <Sprout className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <div>
-                          <span className="block text-sm">{potatoCrop.name}</span>
-                          <span className="block text-xs opacity-80">Cultivo activo</span>
-                        </div>
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Sprout className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block text-sm">{potatoCrop.name}</span>
+                            <span className="block text-xs opacity-80">Cultivo activo</span>
+                          </span>
+                        </span>
+                        {selectedCrop === 'POTATO' ? (
+                          <CheckCircle2
+                            className="h-4 w-4 text-agro-primary shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                       </button>
 
                       {displayUpcoming.map((crop) => (
@@ -848,55 +913,78 @@ export function NewDiagnosisPage({
           </div>
 
           {/* Botonera principal */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => void handleSubmit()}
-              disabled={!optimized || submitting || processingImage}
-              className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-agro-primary hover:bg-agro-primary-dark text-white font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                  <span>Enviando diagnóstico...</span>
-                </>
-              ) : (
-                <>
-                  <Upload className="h-5 w-5" aria-hidden="true" />
-                  <span>Enviar para diagnóstico</span>
-                </>
-              )}
-            </button>
-
-            {optimized ? (
+          <div className="space-y-2 pt-1">
+            {!optimized && !processingImage ? (
+              <p className="text-xs text-agro-muted text-center sm:text-left">
+                Primero toma o selecciona una fotografía de la hoja para habilitar el envío.
+              </p>
+            ) : null}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 type="button"
-                onClick={clearSelection}
-                disabled={submitting}
-                className="agro-btn-secondary rounded-full"
+                onClick={() => void handleSubmit()}
+                disabled={!optimized || submitting || processingImage}
+                className={`flex-1 min-h-[48px] px-6 py-3 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                  optimized && !processingImage
+                    ? 'bg-agro-primary hover:bg-agro-primary-dark text-white shadow-sm'
+                    : 'bg-agro-bg text-agro-muted border border-agro-border cursor-not-allowed'
+                } disabled:cursor-not-allowed`}
               >
-                Cambiar foto
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                    <span>Enviando diagnóstico...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-5 w-5" aria-hidden="true" />
+                    <span>Enviar para diagnóstico</span>
+                  </>
+                )}
               </button>
-            ) : null}
+
+              {optimized ? (
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  disabled={submitting}
+                  className="agro-btn-secondary rounded-full"
+                >
+                  Cambiar foto
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        {/* Columna derecha (5 cols) — Pendientes en cola local + guía rápida */}
-        <div className="lg:col-span-5 space-y-5">
-          {/* Envíos pendientes en IndexedDB */}
-          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-4">
+        {/* Columna derecha (5 cols) — Orden contextual: pendientes arriba solo si hay, si no consejos + flujo */}
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          {/* Envíos pendientes en IndexedDB (prioridad alta cuando > 0; compacto debajo cuando es 0) */}
+          <article
+            className={`rounded-2xl bg-agro-surface shadow-sm p-5 space-y-3.5 ${
+              pendingItems.length > 0
+                ? 'order-1 border border-agro-warn/45 ring-1 ring-agro-warn/15'
+                : 'order-3 border border-agro-border/90'
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CloudOff className="h-5 w-5 text-agro-warn" aria-hidden="true" />
                 <h2 className="text-base font-bold text-agro-ink">Pendientes en este dispositivo</h2>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-bg border border-agro-border text-agro-ink">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                  pendingItems.length > 0
+                    ? 'bg-agro-warn-bg border-agro-warn/30 text-agro-warn'
+                    : 'bg-agro-bg border-agro-border text-agro-muted'
+                }`}
+              >
                 {pendingItems.length}
               </span>
             </div>
 
             {pendingItems.length === 0 ? (
-              <p className="text-sm text-agro-muted leading-relaxed">
+              <p className="text-xs sm:text-sm text-agro-muted leading-relaxed">
                 No tienes fotografías pendientes. Si falla tu conexión al enviar, te preguntaremos
                 antes de guardar una copia temporal por 24 horas en este dispositivo.
               </p>
@@ -970,19 +1058,19 @@ export function NewDiagnosisPage({
             )}
           </article>
 
-          {/* Consejos de buena fotografía */}
-          <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-3">
+          {/* Consejos de buena fotografía (primero cuando no hay pendientes) */}
+          <article className="order-1 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-3">
             <h2 className="text-base font-bold text-agro-ink">Consejos para una buena foto</h2>
-            <ul className="space-y-2 text-sm text-agro-muted">
-              <li className="flex items-start gap-2">
+            <ul className="space-y-2.5 text-sm text-agro-muted">
+              <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Acerca la cámara a una sola hoja y asegúrate de que las manchas queden nítidas.</span>
               </li>
-              <li className="flex items-start gap-2">
+              <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Usa luz natural indirecta; evita reflejos fuertes o sombras sobre la hoja.</span>
               </li>
-              <li className="flex items-start gap-2">
+              <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
                 <span>El formato HEIC/HEIF aún no está habilitado: usa JPG, PNG o WebP hasta 10 MB.</span>
               </li>
@@ -994,6 +1082,47 @@ export function NewDiagnosisPage({
               <span>Ver guía completa</span>
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
+          </article>
+
+          {/* Tarjeta verde bosque: Qué pasa después de enviar + privacidad */}
+          <article className="order-2 rounded-2xl bg-gradient-to-br from-[#16291D] via-[#1A3323] to-[#122217] text-white border border-[#2D553B] shadow-md p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-white">¿Qué pasa al enviar?</h2>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[#9CE3AE] text-[11px] font-semibold">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Flujo seguro
+              </span>
+            </div>
+
+            <ol className="space-y-2.5 text-xs sm:text-sm text-white/85">
+              <li className="flex items-start gap-2.5">
+                <span className="h-5 w-5 rounded-full bg-[#2E7D32] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  1
+                </span>
+                <span>Validamos la imagen y la guardamos de forma privada en tu cuenta.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="h-5 w-5 rounded-full bg-[#2E7D32] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  2
+                </span>
+                <span>Podrás seguir el progreso en vivo desde Pendiente hasta el resultado.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="h-5 w-5 rounded-full bg-[#2E7D32] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  3
+                </span>
+                <span>
+                  Recibes orientación revisada o un estado{' '}
+                  <strong className="text-[#FBD98E]">No concluyente</strong> con motivo claro si
+                  faltó nitidez.
+                </span>
+              </li>
+            </ol>
+
+            <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-xs text-[#B7DEC0]">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Tus fotos son privadas y no se usan automáticamente para entrenar modelos.</span>
+            </div>
           </article>
         </div>
       </div>

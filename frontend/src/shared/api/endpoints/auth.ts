@@ -1,5 +1,6 @@
 import { httpClient, type AgroHttpClient } from '../httpClient';
 import type {
+  AccountDeletePayload,
   LoginPayload,
   MessageResponse,
   PasswordChangePayload,
@@ -43,6 +44,14 @@ export function createAuthApi(client: AgroHttpClient = httpClient) {
       });
     },
 
+    logoutAll(): Promise<void> {
+      return client.request<void>('/api/v1/auth/logout-all', {
+        method: 'POST',
+        credentials: 'include',
+        skipAutoRefresh: true,
+      });
+    },
+
     getProfile(): Promise<ProfileResponse> {
       return client.request<ProfileResponse>('/api/v1/profile', {
         method: 'GET',
@@ -60,6 +69,17 @@ export function createAuthApi(client: AgroHttpClient = httpClient) {
       return client.request<MessageResponse>('/api/v1/profile/password', {
         method: 'PUT',
         body: payload,
+        credentials: 'include',
+        skipAutoRefresh: true,
+      });
+    },
+
+    deleteAccount(payload: AccountDeletePayload): Promise<void> {
+      return client.request<void>('/api/v1/profile/delete', {
+        method: 'POST',
+        body: payload,
+        credentials: 'include',
+        skipAutoRefresh: true,
       });
     },
 

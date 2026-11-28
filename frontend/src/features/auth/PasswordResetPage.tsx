@@ -72,6 +72,8 @@ export function PasswordResetPage({ client = httpClient }: { client?: AgroHttpCl
   const [submitting, setSubmitting] = useState(false);
 
   const meetsMinLength = newPassword.length >= 12 && newPassword.length <= 128;
+  const passwordProgressPct = Math.min(100, Math.round((newPassword.length / 12) * 100));
+  const passwordsMatch = confirmPassword.length > 0 && newPassword === confirmPassword;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,6 +131,7 @@ export function PasswordResetPage({ client = httpClient }: { client?: AgroHttpCl
   return (
     <AuthSplitShell
       headingId="reset-heading"
+      badgeLabel="Restablecer clave"
       heroTitle="Define una nueva contraseña."
       heroDescription="Usa el código de recuperación recibido para proteger nuevamente tu cuenta de AgroDiagnóstico."
       highlights={RESET_HIGHLIGHTS}
@@ -184,9 +187,20 @@ export function PasswordResetPage({ client = httpClient }: { client?: AgroHttpCl
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="reset-password" className="block text-sm font-semibold text-agro-ink">
-            Nueva contraseña
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="reset-password" className="block text-sm font-semibold text-agro-ink">
+              Nueva contraseña
+            </label>
+            {newPassword.length > 0 ? (
+              <span
+                className={`text-[11px] font-semibold tabular-nums ${
+                  meetsMinLength ? 'text-agro-primary' : 'text-agro-muted'
+                }`}
+              >
+                {newPassword.length}/12 mín.
+              </span>
+            ) : null}
+          </div>
           <div className="relative">
             <input
               id="reset-password"
@@ -215,6 +229,20 @@ export function PasswordResetPage({ client = httpClient }: { client?: AgroHttpCl
               )}
             </button>
           </div>
+          {newPassword.length > 0 ? (
+            <div className="h-1.5 w-full rounded-full bg-agro-bg overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-200 ${
+                  meetsMinLength
+                    ? 'bg-agro-primary'
+                    : newPassword.length >= 8
+                      ? 'bg-agro-warn'
+                      : 'bg-agro-error/70'
+                }`}
+                style={{ width: `${Math.max(8, passwordProgressPct)}%` }}
+              />
+            </div>
+          ) : null}
           <p
             id="reset-password-help"
             className={`text-xs flex items-center gap-1.5 ${
@@ -270,6 +298,12 @@ export function PasswordResetPage({ client = httpClient }: { client?: AgroHttpCl
               )}
             </button>
           </div>
+          {passwordsMatch ? (
+            <p className="text-xs text-agro-primary-dark font-medium flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-agro-primary shrink-0" aria-hidden="true" />
+              <span>Las contraseñas coinciden.</span>
+            </p>
+          ) : null}
           {fieldErrors.confirmPassword ? (
             <p id="reset-confirm-error" role="alert" className="text-sm text-agro-error">
               {fieldErrors.confirmPassword}

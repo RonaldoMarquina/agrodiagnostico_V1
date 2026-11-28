@@ -15,6 +15,7 @@ const loginSchema = z.object({
 });
 
 interface LoginLocationState {
+  notice?: string;
   registeredNotice?: string;
   registeredEmail?: string;
 }
@@ -27,7 +28,7 @@ const LOGIN_HIGHLIGHTS: AuthHighlightItem[] = [
   },
   {
     title: 'Sesión protegida',
-    description: 'Credenciales seguras en memoria con cierre y revocación de sesión.',
+    description: 'Acceso protegido con cierre y revocación inmediata de sesión.',
     Icon: Lock,
   },
   {
@@ -47,7 +48,7 @@ export function LoginPage() {
   const [email, setEmail] = useState(locationState?.registeredEmail ?? '');
   const [password, setPassword] = useState('');
   const [registeredNotice, setRegisteredNotice] = useState<string | null>(
-    locationState?.registeredNotice ?? null,
+    locationState?.notice ?? locationState?.registeredNotice ?? null,
   );
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});

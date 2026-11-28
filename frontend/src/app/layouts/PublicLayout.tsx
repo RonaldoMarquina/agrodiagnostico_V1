@@ -1,11 +1,30 @@
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Sprout } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Sprout } from 'lucide-react';
 import { useAuth } from '../providers/AuthProvider';
 
 export function PublicLayout() {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
   const isLanding = location.pathname === '/';
+  const isLogin = location.pathname === '/login';
+  const isRegister = location.pathname === '/registro';
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!isLanding) {
+      setScrolled(false);
+      return;
+    }
+
+    function onScroll() {
+      setScrolled(window.scrollY > 24);
+    }
+
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [isLanding]);
 
   return (
     <div className="min-h-screen flex flex-col bg-agro-bg text-agro-ink">
@@ -16,23 +35,45 @@ export function PublicLayout() {
         Ir al contenido principal
       </a>
 
-      <header className="bg-agro-surface/95 backdrop-blur border-b border-agro-border sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <header
+        className={
+          isLanding
+            ? 'sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-1 pointer-events-none transition-all duration-300'
+            : 'bg-agro-surface/95 backdrop-blur border-b border-agro-border sticky top-0 z-20'
+        }
+      >
+        <div
+          className={
+            isLanding
+              ? `pointer-events-auto max-w-6xl mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3 rounded-full border transition-all duration-300 ${
+                  scrolled
+                    ? 'bg-agro-surface/92 backdrop-blur-md border-agro-primary/20 shadow-[0_12px_32px_-12px_rgba(22,41,29,0.22)]'
+                    : 'bg-agro-surface/80 backdrop-blur-sm border-agro-border/80 shadow-sm'
+                }`
+              : 'max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3'
+          }
+        >
           <Link
             to="/"
-            className="inline-flex items-center gap-2 font-bold text-agro-primary-dark text-lg min-h-touch"
+            className="inline-flex items-center gap-2 font-bold text-agro-primary-dark text-base sm:text-lg min-h-touch shrink-0"
           >
-            <span className="h-9 w-9 rounded-agro bg-agro-primary-soft text-agro-primary flex items-center justify-center">
+            <span className="h-9 w-9 rounded-full bg-gradient-to-br from-[#1B5E20] to-[#2E7D32] text-white flex items-center justify-center shadow-sm">
               <Sprout className="h-5 w-5" aria-hidden="true" />
             </span>
-            <span>AgroDiagnóstico</span>
+            <span className="tracking-tight">AgroDiagnóstico</span>
           </Link>
 
           {isLanding ? (
             <nav
               aria-label="Secciones de la página"
-              className="hidden md:flex items-center gap-1 rounded-full bg-agro-bg border border-agro-border/80 px-2 py-1"
+              className="hidden lg:flex items-center gap-1 rounded-full bg-agro-bg/90 border border-agro-border/70 px-1.5 py-1"
             >
+              <a
+                href="#capacidades"
+                className="px-3.5 py-1.5 rounded-full text-sm font-medium text-agro-muted hover:text-agro-ink hover:bg-agro-surface transition-colors"
+              >
+                Capacidades
+              </a>
               <a
                 href="#como-funciona"
                 className="px-3.5 py-1.5 rounded-full text-sm font-medium text-agro-muted hover:text-agro-ink hover:bg-agro-surface transition-colors"
@@ -54,24 +95,49 @@ export function PublicLayout() {
             </nav>
           ) : null}
 
-          <nav aria-label="Navegación pública" className="flex items-center gap-2">
+          <nav aria-label="Navegación pública" className="flex items-center gap-2 shrink-0">
+            {!isLanding ? (
+              <Link
+                to="/"
+                className="hidden md:inline-flex items-center gap-1.5 min-h-touch px-3 py-2 rounded-full text-sm font-medium text-agro-muted hover:text-agro-ink hover:bg-agro-bg transition-colors"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Portada</span>
+              </Link>
+            ) : null}
+
             {isAuthenticated ? (
               <Link
                 to={user?.role === 'ADMIN' ? '/admin' : '/inicio'}
-                className="agro-btn-primary text-sm rounded-full"
+                className="inline-flex items-center justify-center gap-1.5 min-h-touch px-4 sm:px-5 py-2 rounded-full bg-[#16291D] text-white text-sm font-semibold hover:bg-agro-primary-dark transition-colors shadow-sm"
               >
-                Ir a mi panel
+                <span>Ir a mi panel</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : (
               <>
-                <Link to="/login" className="agro-btn-secondary text-sm rounded-full">
+                <Link
+                  to="/login"
+                  aria-current={isLogin ? 'page' : undefined}
+                  className={`inline-flex items-center justify-center min-h-touch px-3.5 sm:px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                    isLogin
+                      ? 'bg-agro-primary-soft text-agro-primary-dark border border-agro-primary/25 font-semibold'
+                      : 'bg-agro-surface text-agro-ink border border-agro-border hover:bg-agro-bg'
+                  }`}
+                >
                   Iniciar sesión
                 </Link>
                 <Link
                   to="/registro"
-                  className="agro-btn-primary text-sm rounded-full hidden sm:inline-flex"
+                  aria-current={isRegister ? 'page' : undefined}
+                  className={`hidden sm:inline-flex items-center justify-center gap-1.5 min-h-touch px-5 py-2 rounded-full text-sm font-semibold transition-colors shadow-sm ${
+                    isRegister
+                      ? 'bg-agro-primary-soft text-agro-primary-dark border border-agro-primary/25 shadow-none'
+                      : 'bg-[#16291D] text-white hover:bg-agro-primary-dark'
+                  }`}
                 >
-                  Crear cuenta
+                  <span>Crear cuenta</span>
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </>
             )}
@@ -79,14 +145,21 @@ export function PublicLayout() {
         </div>
       </header>
 
-      <main id="contenido-principal" className="flex-1 w-full max-w-6xl mx-auto px-4 py-8">
+      <main
+        id="contenido-principal"
+        className={
+          isLanding
+            ? 'flex-1 w-full'
+            : 'flex-1 w-full max-w-6xl mx-auto px-4 py-8 flex flex-col justify-center'
+        }
+      >
         <Outlet />
       </main>
 
       <footer className="border-t border-agro-border bg-agro-surface">
-        <div className="max-w-6xl mx-auto px-4 py-4 text-xs text-agro-muted flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="max-w-6xl mx-auto px-4 py-5 text-xs text-agro-muted flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <span>
-            AgroDiagnóstico V1 · Apoyo orientativo para cultivo de papa (extensible a maíz y otros
+            AgroDiagnóstico · Apoyo orientativo para cultivo de papa (extensible a maíz y otros
             cultivos)
           </span>
           <span>No sustituye el criterio de un profesional agronómico</span>

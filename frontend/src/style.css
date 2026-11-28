@@ -24,6 +24,13 @@
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     background-color: var(--agro-bg);
     color: var(--agro-ink);
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   body {
@@ -64,5 +71,189 @@
 
   .agro-input {
     @apply w-full min-h-touch px-3.5 py-2.5 rounded-agro border border-agro-border bg-agro-surface text-agro-ink placeholder:text-agro-muted;
+  }
+}
+
+/* ---------- Landing 3D, flotantes y profundidad orgánica ---------- */
+.agro-hero-bg {
+  background:
+    radial-gradient(52% 48% at 14% 12%, rgba(46, 125, 50, 0.13), rgba(46, 125, 50, 0) 70%),
+    radial-gradient(48% 45% at 86% 24%, rgba(27, 94, 32, 0.12), rgba(27, 94, 32, 0) 72%),
+    radial-gradient(55% 40% at 62% 94%, rgba(246, 200, 110, 0.14), rgba(246, 200, 110, 0) 70%),
+    var(--agro-bg);
+}
+
+.agro-grid-light {
+  background-image:
+    linear-gradient(rgba(27, 94, 32, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(27, 94, 32, 0.055) 1px, transparent 1px);
+  background-size: 52px 52px;
+  -webkit-mask-image: radial-gradient(72% 64% at 50% 35%, #000 18%, transparent 82%);
+  mask-image: radial-gradient(72% 64% at 50% 35%, #000 18%, transparent 82%);
+}
+
+.agro-band-dark {
+  background:
+    radial-gradient(55% 50% at 18% 12%, rgba(76, 175, 80, 0.2), rgba(76, 175, 80, 0) 70%),
+    radial-gradient(45% 45% at 88% 82%, rgba(246, 200, 110, 0.12), rgba(246, 200, 110, 0) 70%),
+    linear-gradient(180deg, #102016 0%, #14281b 55%, #0d1a12 100%);
+}
+
+.agro-grid-dark {
+  background-image:
+    linear-gradient(rgba(156, 227, 174, 0.065) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(156, 227, 174, 0.065) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(75% 65% at 50% 35%, #000 15%, transparent 80%);
+  mask-image: radial-gradient(75% 65% at 50% 35%, #000 15%, transparent 80%);
+}
+
+.agro-glass-dark {
+  background: linear-gradient(160deg, rgba(156, 227, 174, 0.1), rgba(16, 32, 22, 0.84) 70%);
+  border: 1px solid rgba(156, 227, 174, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 44px -24px rgba(0, 0, 0, 0.65);
+}
+
+.agro-glass-dark:hover {
+  border-color: rgba(156, 227, 174, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 48px -20px rgba(0, 0, 0, 0.72),
+    0 0 28px -8px rgba(156, 227, 174, 0.28);
+}
+
+.agro-tilt-card {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.agro-tilt-glare {
+  background: radial-gradient(
+    260px circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 255, 255, 0.18),
+    transparent 65%
+  );
+  opacity: var(--go, 0);
+  transition: opacity 0.28s ease;
+}
+
+.agro-ring-perspective {
+  perspective: 1150px;
+  transform-style: preserve-3d;
+}
+
+@keyframes agroFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+
+@keyframes agroFloatAlt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes agroScanLine {
+  0%,
+  100% {
+    transform: translateY(8%);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(84%);
+    opacity: 1;
+  }
+}
+
+@keyframes agroPulseHalo {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes agroShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  55%,
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+
+.animate-agro-float {
+  animation: agroFloat 5.4s ease-in-out infinite;
+}
+
+.animate-agro-float-alt {
+  animation: agroFloatAlt 6.4s ease-in-out infinite;
+}
+
+.animate-agro-float-slow {
+  animation: agroFloat 7.2s ease-in-out 1.1s infinite;
+}
+
+.animate-agro-scan {
+  animation: agroScanLine 3.6s ease-in-out infinite;
+}
+
+.animate-agro-halo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid rgba(46, 125, 50, 0.45);
+  pointer-events: none;
+  animation: agroPulseHalo 2.8s ease-out infinite;
+}
+
+.agro-shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.agro-shimmer-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  animation: agroShimmer 5.6s ease-in-out 1.5s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-agro-float,
+  .animate-agro-float-alt,
+  .animate-agro-float-slow,
+  .animate-agro-scan,
+  .animate-agro-halo::after,
+  .agro-shimmer-btn::before {
+    animation: none !important;
+  }
+
+  .agro-tilt-card {
+    transition: none;
   }
 }

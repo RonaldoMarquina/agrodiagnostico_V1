@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -11,10 +11,15 @@ import {
   RefreshCw,
   ScrollText,
   Stethoscope,
+  TrendingUp,
 } from 'lucide-react';
 import { createAdminApi } from '../../shared/api/endpoints/admin';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
-import type { AdminMetricsDailyPoint, AdminMetricsSummary } from '../../shared/api/types';
+import type {
+  AdminMetricsDailyPoint,
+  AdminMetricsSummary,
+  AdminSystemStatusResponse,
+} from '../../shared/api/types';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews';
 
@@ -23,6 +28,14 @@ const WINDOW_PRESETS = [
   { days: 30, label: '30 días' },
   { days: 90, label: '90 días' },
 ] as const;
+
+const INCONCLUSIVE_REASON_LABELS: Record<string, string> = {
+  LOW_CONFIDENCE: 'Confianza visual insuficiente',
+  BAD_IMAGE: 'Calidad de imagen insuficiente',
+  UNSUPPORTED_CROP: 'Cultivo fuera de alcance',
+  UNSUPPORTED_CLASS: 'Clase fuera de alcance',
+  INACTIVE_GATE_BLOCKED: 'Modelo real bloqueado por compuerta',
+};
 
 function buildWindowRange(days: number): { from: string; to: string } {
   const now = new Date();
@@ -107,32 +120,95 @@ function StatusDistributionGauge({
   );
 }
 
-function DailyTrendSvgChart({ series }: { series: AdminMetricsDailyPoint[] }) {
+type TrendChartMode = 'bars' | 'area';
+
+function DailyTrendSvgChart({
+  series,
+  mode,
+}: {
+  series: AdminMetricsDailyPoint[];
+  mode: TrendChartMode;
+}) {
+  const gradId = useId();
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
   const displayPoints = series.slice(-14);
   const maxVal = Math.max(1, ...displayPoints.map((pt) => pt.total));
   const chartWidth = 560;
-  const chartHeight = 200;
+  const chartHeight = 208;
   const padLeft = 34;
-  const padRight = 14;
-  const padTop = 16;
+  const padRight = 18;
+  const padTop = 24;
   const padBottom = 30;
   const plotWidth = chartWidth - padLeft - padRight;
   const plotHeight = chartHeight - padTop - padBottom;
   const slotWidth = displayPoints.length > 0 ? plotWidth / displayPoints.length : plotWidth;
-  const barWidth = Math.max(10, Math.min(28, slotWidth * 0.56));
+  const barWidth = Math.max(12, Math.min(34, slotWidth * 0.54));
 
   const gridTicks = [0, Math.ceil(maxVal / 2), maxVal];
+  const showValueLabels = displayPoints.length <= 10;
+
+  const getAreaX = (idx: number) => {
+    if (displayPoints.length <= 1) return padLeft + plotWidth / 2;
+    return padLeft + (idx / (displayPoints.length - 1)) * plotWidth;
+  };
+  const getY = (val: number) => padTop + plotHeight - (val / maxVal) * plotHeight;
+
+  const totalLinePts = displayPoints.map((pt, idx) => ({
+    idx,
+    pt,
+    x: getAreaX(idx),
+    y: getY(pt.total),
+  }));
+  const totalLinePath =
+    totalLinePts.length >= 2
+      ? totalLinePts
+          .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+          .join(' ')
+      : '';
+  const totalAreaPath =
+    totalLinePts.length >= 2
+      ? `${totalLinePath} L ${totalLinePts[totalLinePts.length - 1].x.toFixed(1)} ${(padTop + plotHeight).toFixed(1)} L ${totalLinePts[0].x.toFixed(1)} ${(padTop + plotHeight).toFixed(1)} Z`
+      : '';
+
+  const hoveredPoint =
+    hoveredIdx !== null && displayPoints[hoveredIdx] ? displayPoints[hoveredIdx] : null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
+      {/* Barra interactiva al pasar el cursor */}
+      <div className="min-h-[24px] flex flex-wrap items-center justify-between gap-2 text-xs">
+        {hoveredPoint ? (
+          <div className="inline-flex flex-wrap items-center gap-2.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-[11px] text-white">
+            <span className="font-bold text-[#9CE3AE]">{formatShortDay(hoveredPoint.date)}</span>
+            <span>Total: {hoveredPoint.total}</span>
+            <span className="text-[#86EFAC]">Comp: {hoveredPoint.completed}</span>
+            <span className="text-[#FDE68A]">No concl: {hoveredPoint.inconclusive}</span>
+            <span className="text-[#FCA5A5]">Fall: {hoveredPoint.failed}</span>
+          </div>
+        ) : (
+          <span className="text-[11px] text-white/60">
+            Pasa el cursor sobre cualquier día para inspeccionar el desglose exacto.
+          </span>
+        )}
+      </div>
+
       <svg
         viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-        className="w-full h-auto"
+        className="w-full h-auto select-none"
         role="img"
         aria-label={`Serie diaria de diagnósticos con ${displayPoints.length} días con actividad`}
+        onMouseLeave={() => setHoveredIdx(null)}
       >
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#4ADE80" stopOpacity="0.38" />
+            <stop offset="100%" stopColor="#4ADE80" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
         {gridTicks.map((tick) => {
-          const y = padTop + plotHeight - (tick / maxVal) * plotHeight;
+          const y = getY(tick);
           return (
             <g key={tick}>
               <line
@@ -156,56 +232,169 @@ function DailyTrendSvgChart({ series }: { series: AdminMetricsDailyPoint[] }) {
           );
         })}
 
-        {displayPoints.map((pt, index) => {
-          const x = padLeft + index * slotWidth + (slotWidth - barWidth) / 2;
-          const totalH = (pt.total / maxVal) * plotHeight;
-          const compH = (pt.completed / maxVal) * plotHeight;
-          const incH = (pt.inconclusive / maxVal) * plotHeight;
-          const failH = (pt.failed / maxVal) * plotHeight;
-          const otherH = Math.max(0, totalH - compH - incH - failH);
+        {mode === 'bars' ? (
+          displayPoints.map((pt, index) => {
+            const x = padLeft + index * slotWidth + (slotWidth - barWidth) / 2;
+            const totalH = (pt.total / maxVal) * plotHeight;
+            const compH = (pt.completed / maxVal) * plotHeight;
+            const incH = (pt.inconclusive / maxVal) * plotHeight;
+            const failH = (pt.failed / maxVal) * plotHeight;
+            const otherH = Math.max(0, totalH - compH - incH - failH);
 
-          const baseY = padTop + plotHeight;
-          const yComp = baseY - compH;
-          const yInc = yComp - incH;
-          const yFail = yInc - failH;
-          const yOther = yFail - otherH;
+            const baseY = padTop + plotHeight;
+            const yComp = baseY - compH;
+            const yInc = yComp - incH;
+            const yFail = yInc - failH;
+            const yOther = yFail - otherH;
+            const topY = baseY - totalH;
+            const isHovered = hoveredIdx === index;
 
-          return (
-            <g key={pt.date}>
-              <title>
-                {`${pt.date}: ${pt.total} total (${pt.completed} completados, ${pt.inconclusive} no concluyentes, ${pt.failed} fallidos)`}
-              </title>
-              {otherH > 0 ? (
-                <rect
-                  x={x}
-                  y={yOther}
-                  width={barWidth}
-                  height={otherH}
-                  rx="3"
-                  fill="rgba(255,255,255,0.35)"
-                />
-              ) : null}
-              {failH > 0 ? (
-                <rect x={x} y={yFail} width={barWidth} height={failH} rx="3" fill="#EF5350" />
-              ) : null}
-              {incH > 0 ? (
-                <rect x={x} y={yInc} width={barWidth} height={incH} rx="3" fill="#FFD54F" />
-              ) : null}
-              {compH > 0 ? (
-                <rect x={x} y={yComp} width={barWidth} height={compH} rx="3" fill="#66BB6A" />
-              ) : null}
-              <text
-                x={x + barWidth / 2}
-                y={chartHeight - 10}
-                textAnchor="middle"
-                fill="rgba(255,255,255,0.8)"
-                fontSize="10"
+            return (
+              <g
+                key={pt.date}
+                onMouseEnter={() => setHoveredIdx(index)}
+                className="cursor-pointer"
               >
-                {formatShortDay(pt.date)}
-              </text>
-            </g>
-          );
-        })}
+                <title>
+                  {`${pt.date}: ${pt.total} total (${pt.completed} completados, ${pt.inconclusive} no concluyentes, ${pt.failed} fallidos)`}
+                </title>
+                {isHovered ? (
+                  <rect
+                    x={padLeft + index * slotWidth + 2}
+                    y={padTop}
+                    width={Math.max(0, slotWidth - 4)}
+                    height={plotHeight}
+                    rx="8"
+                    fill="rgba(255,255,255,0.06)"
+                  />
+                ) : null}
+                {otherH > 0 ? (
+                  <rect
+                    x={x}
+                    y={yOther}
+                    width={barWidth}
+                    height={otherH}
+                    rx="4"
+                    fill="rgba(255,255,255,0.35)"
+                  />
+                ) : null}
+                {failH > 0 ? (
+                  <rect x={x} y={yFail} width={barWidth} height={failH} rx="4" fill="#EF5350" />
+                ) : null}
+                {incH > 0 ? (
+                  <rect x={x} y={yInc} width={barWidth} height={incH} rx="4" fill="#F6C86E" />
+                ) : null}
+                {compH > 0 ? (
+                  <rect x={x} y={yComp} width={barWidth} height={compH} rx="4" fill="#66BB6A" />
+                ) : null}
+                {showValueLabels || isHovered ? (
+                  <text
+                    x={x + barWidth / 2}
+                    y={topY - 6}
+                    textAnchor="middle"
+                    fill="rgba(255,255,255,0.95)"
+                    fontSize="11"
+                    fontWeight="700"
+                  >
+                    {pt.total}
+                  </text>
+                ) : null}
+                <text
+                  x={x + barWidth / 2}
+                  y={chartHeight - 10}
+                  textAnchor="middle"
+                  fill={isHovered ? '#FFFFFF' : 'rgba(255,255,255,0.8)'}
+                  fontSize="10"
+                  fontWeight={isHovered ? '700' : '400'}
+                >
+                  {formatShortDay(pt.date)}
+                </text>
+              </g>
+            );
+          })
+        ) : (
+          <>
+            {totalAreaPath ? <path d={totalAreaPath} fill={`url(#${gradId})`} /> : null}
+            {totalLinePath ? (
+              <path
+                d={totalLinePath}
+                fill="none"
+                stroke="#4ADE80"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : null}
+            {totalLinePts.map((p) => {
+              const isHovered = hoveredIdx === p.idx;
+              return (
+                <g
+                  key={p.pt.date}
+                  onMouseEnter={() => setHoveredIdx(p.idx)}
+                  className="cursor-crosshair"
+                >
+                  <title>
+                    {`${p.pt.date}: ${p.pt.total} total (${p.pt.completed} completados, ${p.pt.inconclusive} no concluyentes, ${p.pt.failed} fallidos)`}
+                  </title>
+                  {isHovered ? (
+                    <line
+                      x1={p.x}
+                      y1={padTop}
+                      x2={p.x}
+                      y2={padTop + plotHeight}
+                      stroke="rgba(255,255,255,0.28)"
+                      strokeDasharray="3 3"
+                    />
+                  ) : null}
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={isHovered || totalLinePts.length === 1 ? 10 : 0}
+                    fill="#4ADE80"
+                    fillOpacity="0.22"
+                  />
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={isHovered || totalLinePts.length === 1 ? 4.8 : 3.5}
+                    fill="#4ADE80"
+                    stroke="#122217"
+                    strokeWidth="2"
+                  />
+                  {showValueLabels || isHovered ? (
+                    <text
+                      x={p.x}
+                      y={p.y - 10}
+                      textAnchor="middle"
+                      fill="rgba(255,255,255,0.95)"
+                      fontSize="11"
+                      fontWeight="700"
+                    >
+                      {p.pt.total}
+                    </text>
+                  ) : null}
+                  <text
+                    x={p.x}
+                    y={chartHeight - 10}
+                    textAnchor="middle"
+                    fill={isHovered ? '#FFFFFF' : 'rgba(255,255,255,0.8)'}
+                    fontSize="10"
+                    fontWeight={isHovered ? '700' : '400'}
+                  >
+                    {formatShortDay(p.pt.date)}
+                  </text>
+                  <rect
+                    x={Math.max(padLeft, p.x - 18)}
+                    y={padTop}
+                    width={36}
+                    height={plotHeight}
+                    fill="transparent"
+                  />
+                </g>
+              );
+            })}
+          </>
+        )}
       </svg>
 
       {/* Tabla resumen accesible para lectores de pantalla */}
@@ -236,13 +425,128 @@ function DailyTrendSvgChart({ series }: { series: AdminMetricsDailyPoint[] }) {
   );
 }
 
+function LiveSystemPulseStrip({
+  status,
+  historyMs,
+}: {
+  status: AdminSystemStatusResponse;
+  historyMs: number[];
+}) {
+  const okCount = status.services.filter((s) => s.status === 'OK').length;
+  const totalCount = status.services.length;
+  const latestMs = historyMs[historyMs.length - 1] ?? null;
+
+  const sparkW = 148;
+  const sparkH = 34;
+  const maxMs = Math.max(20, ...historyMs, 1);
+  const sparkPts = historyMs.map((val, idx) => {
+    const x = historyMs.length <= 1 ? sparkW - 4 : 4 + (idx / (historyMs.length - 1)) * (sparkW - 8);
+    const y = sparkH - 5 - (val / maxMs) * (sparkH - 10);
+    return { x, y };
+  });
+  const sparkPath =
+    sparkPts.length >= 2
+      ? sparkPts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ')
+      : '';
+
+  const strokeColor =
+    status.overall_status === 'OK'
+      ? '#2E7D32'
+      : status.overall_status === 'DEGRADED'
+        ? '#D97706'
+        : '#DC2626';
+
+  return (
+    <Link
+      to="/admin/monitoreo"
+      className="group rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:border-agro-primary/60 hover:bg-agro-primary-soft/15 transition-colors"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="h-9 w-9 rounded-xl bg-[#16291D] text-[#9CE3AE] flex items-center justify-center shrink-0">
+          <TrendingUp className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-agro-ink">Pulso del sistema en vivo</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-agro-primary-soft text-agro-primary-dark text-[10px] font-bold">
+              <span className="h-1.5 w-1.5 rounded-full bg-agro-primary" aria-hidden="true" />
+              {status.overall_status}
+            </span>
+          </div>
+          <p className="text-xs text-agro-muted truncate">
+            {okCount}/{totalCount} servicios operativos
+            {latestMs !== null ? ` · Latencia prom. ${Math.round(latestMs)}ms` : ''}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 shrink-0">
+        <svg
+          viewBox={`0 0 ${sparkW} ${sparkH}`}
+          className="w-[132px] h-[30px]"
+          aria-hidden="true"
+        >
+          {sparkPath ? (
+            <path
+              d={sparkPath}
+              fill="none"
+              stroke={strokeColor}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+          {sparkPts.length > 0 ? (
+            <circle
+              cx={sparkPts[sparkPts.length - 1].x}
+              cy={sparkPts[sparkPts.length - 1].y}
+              r="3"
+              fill={strokeColor}
+            />
+          ) : null}
+        </svg>
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-agro-primary-dark group-hover:underline">
+          <span>Monitor</span>
+          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
 export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpClient }) {
   const api = useMemo(() => createAdminApi(client), [client]);
 
   const [windowDays, setWindowDays] = useState<number>(30);
+  const [trendMode, setTrendMode] = useState<TrendChartMode>('bars');
   const [summary, setSummary] = useState<AdminMetricsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ResolvedUserError | null>(null);
+
+  const [liveStatus, setLiveStatus] = useState<AdminSystemStatusResponse | null>(null);
+  const [pulseHistoryMs, setPulseHistoryMs] = useState<number[]>([]);
+  const pulseInFlightRef = useRef(false);
+
+  const pollSystemPulse = useCallback(async () => {
+    if (pulseInFlightRef.current) return;
+    pulseInFlightRef.current = true;
+    try {
+      const data = await api.getSystemStatus();
+      if (!data || !Array.isArray(data.services)) return;
+      setLiveStatus(data);
+      const valid = data.services
+        .map((s) => s.latency_ms)
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      if (valid.length > 0) {
+        const avg = valid.reduce((a, b) => a + b, 0) / valid.length;
+        setPulseHistoryMs((prev) => [...prev.slice(-15), avg]);
+      }
+    } catch {
+      // Silencioso: el pulso es complementario y nunca bloquea las métricas
+    } finally {
+      pulseInFlightRef.current = false;
+    }
+  }, [api]);
 
   const loadMetrics = useCallback(
     async (days: number) => {
@@ -280,6 +584,15 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
     void loadMetrics(windowDays);
   }, [loadMetrics, windowDays]);
 
+  useEffect(() => {
+    if (!summary || summary.total === 0) return;
+    void pollSystemPulse();
+    const timer = window.setInterval(() => {
+      void pollSystemPulse();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [summary, pollSystemPulse]);
+
   const inProgressCount =
     (summary?.by_status.PENDIENTE ?? 0) + (summary?.by_status.PROCESANDO ?? 0);
   const completedCount = summary?.by_status.COMPLETADO ?? 0;
@@ -301,13 +614,16 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
 
   return (
     <section aria-labelledby="admin-dashboard-heading" className="space-y-6">
-      {/* Encabezado con píldoras de ventana temporal estilo Agrova */}
+      {/* Encabezado con píldoras de ventana temporal */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
-          <h1 id="admin-dashboard-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
+          <h1
+            id="admin-dashboard-heading"
+            className="text-2xl sm:text-[30px] font-bold tracking-tight text-agro-ink"
+          >
             Resumen administrativo
           </h1>
-          <p className="text-sm text-agro-muted">
+          <p className="text-sm sm:text-base text-agro-muted">
             Indicadores agregados reales de diagnósticos, estados y tendencia diaria (ventana máxima
             de 90 días).
           </p>
@@ -317,7 +633,7 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
           <div
             role="group"
             aria-label="Ventana de tiempo"
-            className="inline-flex items-center gap-1 p-1 rounded-full bg-agro-surface border border-agro-border"
+            className="inline-flex items-center gap-1 p-1 rounded-full bg-agro-surface border border-agro-border shadow-sm"
           >
             {WINDOW_PRESETS.map((preset) => {
               const active = windowDays === preset.days;
@@ -329,7 +645,7 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
                   aria-pressed={active}
                   className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-semibold transition-colors ${
                     active
-                      ? 'bg-agro-primary text-white shadow-sm'
+                      ? 'bg-[#16291D] text-white shadow-sm'
                       : 'text-agro-muted hover:text-agro-ink'
                   }`}
                 >
@@ -368,23 +684,29 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
         />
       ) : (
         <>
-          {/* Fila KPI superior */}
+          {/* Fila KPI superior con contenedores de ícono coherentes */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2">
-              <div className="flex items-center justify-between text-agro-muted">
-                <span className="text-xs font-semibold uppercase tracking-wide">
+            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
                   Total en {windowDays} días
                 </span>
-                <BarChart3 className="h-4 w-4 text-agro-primary" aria-hidden="true" />
+                <span className="h-9 w-9 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0">
+                  <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
               <p className="text-3xl font-extrabold text-agro-ink tabular-nums">{summary.total}</p>
               <p className="text-xs text-agro-muted">{inProgressCount} en curso actualmente</p>
             </article>
 
-            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2">
-              <div className="flex items-center justify-between text-agro-muted">
-                <span className="text-xs font-semibold uppercase tracking-wide">Completados</span>
-                <CheckCircle2 className="h-4 w-4 text-agro-primary" aria-hidden="true" />
+            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
+                  Completados
+                </span>
+                <span className="h-9 w-9 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
               <p className="text-3xl font-extrabold text-agro-primary tabular-nums">
                 {completedCount}
@@ -394,12 +716,14 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
               </p>
             </article>
 
-            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2">
-              <div className="flex items-center justify-between text-agro-muted">
-                <span className="text-xs font-semibold uppercase tracking-wide">
+            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
                   No concluyentes
                 </span>
-                <AlertTriangle className="h-4 w-4 text-agro-warn" aria-hidden="true" />
+                <span className="h-9 w-9 rounded-xl bg-agro-warn-bg text-agro-warn flex items-center justify-center shrink-0">
+                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
               <p className="text-3xl font-extrabold text-agro-warn tabular-nums">
                 {inconclusiveCount}
@@ -409,25 +733,29 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
               </p>
             </article>
 
-            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2">
-              <div className="flex items-center justify-between text-agro-muted">
-                <span className="text-xs font-semibold uppercase tracking-wide">
+            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-agro-muted">
                   Confianza promedio
                 </span>
-                <Gauge className="h-4 w-4 text-agro-info" aria-hidden="true" />
+                <span className="h-9 w-9 rounded-xl bg-agro-info-bg text-agro-info flex items-center justify-center shrink-0">
+                  <Gauge className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
-              <p className="text-3xl font-extrabold text-agro-ink tabular-nums">
-                {summary.average_confidence !== null
-                  ? `${Math.round(summary.average_confidence * 100)}%`
-                  : 'Sin datos'}
-              </p>
+              {summary.average_confidence !== null ? (
+                <p className="text-3xl font-extrabold text-agro-ink tabular-nums">
+                  {Math.round(summary.average_confidence * 100)}%
+                </p>
+              ) : (
+                <p className="text-2xl font-bold text-agro-muted pt-1">Sin datos</p>
+              )}
               <p className="text-xs text-agro-muted">
-                Calculada sobre diagnósticos con score registrado
+                Calculada sobre diagnósticos con puntuación registrada
               </p>
             </article>
           </div>
 
-          {/* Grilla Bento inspirada en Agrova */}
+          {/* Grilla principal */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Izquierda: Semicírculo de distribución + motivos no concluyentes */}
             <div className="lg:col-span-5 space-y-5">
@@ -437,7 +765,7 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
                   <Link
                     to="/admin/diagnosticos"
                     aria-label="Ir a supervisión de diagnósticos"
-                    className="h-9 w-9 rounded-full border border-agro-border flex items-center justify-center text-agro-muted hover:text-agro-primary hover:border-agro-primary"
+                    className="h-9 w-9 rounded-full border border-agro-border flex items-center justify-center text-agro-muted hover:text-agro-primary hover:border-agro-primary transition-colors"
                   >
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
@@ -481,11 +809,19 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
                     {reasonEntries.map(([code, count]) => {
                       const pct =
                         inconclusiveCount > 0 ? Math.round((count / inconclusiveCount) * 100) : 0;
+                      const readableLabel = INCONCLUSIVE_REASON_LABELS[code];
                       return (
-                        <li key={code} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs sm:text-sm">
-                            <span className="font-mono font-semibold text-agro-ink">{code}</span>
-                            <span className="text-agro-muted tabular-nums">
+                        <li key={code} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              {readableLabel ? (
+                                <span className="font-semibold text-agro-ink">{readableLabel}</span>
+                              ) : null}
+                              <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border text-agro-muted">
+                                {code}
+                              </span>
+                            </div>
+                            <span className="text-agro-muted font-medium tabular-nums shrink-0">
                               {count} ({pct}%)
                             </span>
                           </div>
@@ -503,40 +839,84 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
               </article>
             </div>
 
-            {/* Derecha: Panel verde bosque con gráfica SVG diaria ligera */}
+            {/* Derecha: Panel verde bosque unificado con gráfica SVG diaria */}
             <div className="lg:col-span-7 space-y-5">
-              <article className="rounded-[24px] bg-gradient-to-br from-[#1B4332] via-agro-primary-dark to-[#0F2F16] text-white p-6 shadow-md space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <article className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] text-white p-6 shadow-md space-y-5">
+                <div
+                  aria-hidden="true"
+                  className="agro-grid-dark pointer-events-none absolute inset-0 opacity-45"
+                />
+                <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <h2 className="text-lg font-bold">Tendencia diaria</h2>
                     <p className="text-xs text-white/75">
                       Actividad diaria registrada en los últimos {windowDays} días (UTC)
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-white/85">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#66BB6A]" aria-hidden="true" />
-                      Completados
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#FFD54F]" aria-hidden="true" />
-                      No concl.
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#EF5350]" aria-hidden="true" />
-                      Fallidos
-                    </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div
+                      role="group"
+                      aria-label="Tipo de gráfico"
+                      className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-white/10 border border-white/15"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setTrendMode('bars')}
+                        aria-pressed={trendMode === 'bars'}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                          trendMode === 'bars'
+                            ? 'bg-white text-[#122217]'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        Barras
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTrendMode('area')}
+                        aria-pressed={trendMode === 'area'}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                          trendMode === 'area'
+                            ? 'bg-white text-[#122217]'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        Área
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                {summary.daily_series.length === 0 ? (
-                  <p className="text-sm text-white/80 py-8 text-center">
-                    Sin puntos diarios para graficar en este rango.
-                  </p>
-                ) : (
-                  <DailyTrendSvgChart series={summary.daily_series} />
-                )}
+                <div className="relative z-10 flex flex-wrap items-center gap-3 text-xs text-white/85">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#66BB6A]" aria-hidden="true" />
+                    Completados
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#F6C86E]" aria-hidden="true" />
+                    No concluyentes
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#EF5350]" aria-hidden="true" />
+                    Fallidos
+                  </span>
+                </div>
+
+                <div className="relative z-10">
+                  {summary.daily_series.length === 0 ? (
+                    <p className="text-sm text-white/80 py-8 text-center">
+                      Sin puntos diarios para graficar en este rango.
+                    </p>
+                  ) : (
+                    <DailyTrendSvgChart series={summary.daily_series} mode={trendMode} />
+                  )}
+                </div>
               </article>
+
+              {/* Pulso del sistema en tiempo real con mini sparkline */}
+              {liveStatus ? (
+                <LiveSystemPulseStrip status={liveStatus} historyMs={pulseHistoryMs} />
+              ) : null}
 
               {/* Accesos rápidos a las operaciones clave de administración */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -544,35 +924,35 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
                   {
                     to: '/admin/diagnosticos',
                     title: 'Supervisión de diagnósticos',
-                    subtitle: 'Metadatos y foto auditada D-19',
+                    subtitle: 'Metadatos y acceso auditado a fotografías',
                     Icon: Stethoscope,
                   },
                   {
                     to: '/admin/auditoria',
                     title: 'Auditoría unificada',
-                    subtitle: 'Bitácoras Identity y Diagnosis',
+                    subtitle: 'Bitácoras de identidad y diagnósticos',
                     Icon: ScrollText,
                   },
                   {
                     to: '/admin/modelos',
                     title: 'Modelos IA (solo lectura)',
-                    subtitle: 'Estado de compuerta y políticas',
+                    subtitle: 'Estado de compuerta y políticas activas',
                     Icon: Cpu,
                   },
                   {
                     to: '/admin/monitoreo',
                     title: 'Monitoreo operativo',
-                    subtitle: 'Readiness en tiempo real',
+                    subtitle: 'Estado de servicios en tiempo real',
                     Icon: Activity,
                   },
                 ].map(({ to, title, subtitle, Icon }) => (
                   <Link
                     key={to}
                     to={to}
-                    className="group rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 flex items-center justify-between gap-3 hover:border-agro-primary/60 transition-colors"
+                    className="group rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 flex items-center justify-between gap-3 hover:border-agro-primary/60 hover:bg-agro-primary-soft/15 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="h-10 w-10 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0">
+                      <span className="h-10 w-10 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0 group-hover:bg-agro-primary group-hover:text-white transition-colors">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">

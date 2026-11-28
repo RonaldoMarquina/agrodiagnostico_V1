@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
+  Calendar,
   CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
   Lock,
+  LogOut,
   Mail,
+  Phone,
   Save,
   ShieldCheck,
+  Trash2,
   User as UserIcon,
 } from 'lucide-react';
 import { z } from 'zod';
@@ -24,6 +30,7 @@ import {
   splitPhoneE164,
 } from '../../shared/lib/phone';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
+import { AccessibleModal } from '../../shared/ui/AccessibleModal';
 import { AlertBanner } from '../../shared/ui/AlertBanner';
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews';
 
@@ -59,11 +66,19 @@ function getInitials(name: string): string {
 }
 
 export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }) {
-  const { user, refreshProfile } = useAuth();
+  const { user, refreshProfile, clearLocalSession } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const authApi = useMemo(() => createAuthApi(client), [client]);
   const notifApi = useMemo(() => createNotificationsApi(client), [client]);
 
-  const [activeTab, setActiveTab] = useState<AccountTab>('profile');
+  const initialTabParam = searchParams.get('tab');
+  const initialTab: AccountTab =
+    initialTabParam === 'security' || initialTabParam === 'notifications'
+      ? initialTabParam
+      : 'profile';
+
+  const [activeTab, setActiveTab] = useState<AccountTab>(initialTab);
 
   // Estado pestaña Datos personales
   const [profile, setProfile] = useState<ProfileResponse | null>(user);
@@ -85,14 +100,26 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [passwordFieldErrors, setPasswordFieldErrors] = useState<{
     currentPassword?: string;
     newPassword?: string;
     confirmPassword?: string;
   }>({});
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<ResolvedUserError | null>(null);
+
+  // Cerrar sesión en todos los dispositivos (#3)
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+  const [logoutAllBusy, setLogoutAllBusy] = useState(false);
+  const [logoutAllError, setLogoutAllError] = useState<ResolvedUserError | null>(null);
+
+  // Eliminación voluntaria de cuenta (#4)
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<ResolvedUserError | null>(null);
 
   // Estado pestaña Preferencias de correo
   const [emailEnabled, setEmailEnabled] = useState<boolean>(false);
@@ -235,7 +262,6 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
   async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordFieldErrors({});
-    setPasswordSuccess(null);
     setPasswordError(null);
 
     const parsed = passwordSchema.safeParse({ currentPassword, newPassword, confirmPassword });
@@ -258,9 +284,14 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordSuccess(
-        'Contraseña actualizada correctamente. Las sesiones previas en otros dispositivos fueron revocadas.',
-      );
+      await clearLocalSession();
+      navigate('/login', {
+        replace: true,
+        state: {
+          notice:
+            'Contraseña actualizada correctamente. Por seguridad, inicia sesión nuevamente con tu nueva contraseña.',
+        },
+      });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setPasswordError(
@@ -280,6 +311,84 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
       }
     } finally {
       setPasswordSaving(false);
+    }
+  }
+
+  async function handleLogoutAll() {
+    setLogoutAllBusy(true);
+    setLogoutAllError(null);
+    try {
+      await authApi.logoutAll();
+      setLogoutAllOpen(false);
+      await clearLocalSession();
+      navigate('/login', {
+        replace: true,
+        state: {
+          notice: 'Se cerró tu sesión en todos los dispositivos.',
+        },
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setLogoutAllError(
+          resolveUserError(
+            {
+              status: err.status,
+              code: err.code,
+              correlationId: err.correlationId,
+              isNetworkError: err.isNetworkError,
+            },
+            'generic',
+          ),
+        );
+      } else {
+        setLogoutAllError(resolveUserError({ isNetworkError: true }, 'generic'));
+      }
+    } finally {
+      setLogoutAllBusy(false);
+    }
+  }
+
+  async function handleDeleteAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!deletePassword || deleteConfirmation !== 'ELIMINAR' || deleteBusy) {
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await authApi.deleteAccount({
+        current_password: deletePassword,
+        confirmation: 'ELIMINAR',
+      });
+      setDeleteModalOpen(false);
+      setDeletePassword('');
+      setDeleteConfirmation('');
+      await clearLocalSession();
+      navigate('/login', {
+        replace: true,
+        state: {
+          notice:
+            'Tu cuenta fue eliminada. Tus diagnósticos, fotografías y notificaciones se están eliminando de forma segura.',
+        },
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setDeleteError(
+          resolveUserError(
+            {
+              status: err.status,
+              code: err.code,
+              correlationId: err.correlationId,
+              isNetworkError: err.isNetworkError,
+            },
+            'account_delete',
+          ),
+        );
+      } else {
+        setDeleteError(resolveUserError({ isNetworkError: true }, 'account_delete'));
+      }
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -318,19 +427,28 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
 
   return (
     <section aria-labelledby="account-heading" className="space-y-6">
-      {/* Cabecera de perfil centrada inspirada en la referencia */}
+      {/* Cabecera de perfil con portada verde bosque coherente */}
       <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden">
-        <div className="h-20 bg-gradient-to-r from-agro-primary-soft via-agro-bg to-agro-primary-soft/60 border-b border-agro-border/60" />
-        <div className="px-6 pb-6 -mt-10 flex flex-col items-center text-center space-y-2">
+        <div className="relative h-24 sm:h-28 bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="agro-grid-dark pointer-events-none absolute inset-0 opacity-60"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#4CAF50]/20 blur-2xl"
+          />
+        </div>
+        <div className="px-6 pb-5 -mt-11 relative z-10 flex flex-col items-center text-center space-y-2">
           <div className="h-20 w-20 rounded-full bg-gradient-to-br from-agro-primary to-agro-primary-dark text-white text-2xl font-bold flex items-center justify-center ring-4 ring-agro-surface shadow-md">
             {getInitials(shownProfile?.display_name ?? 'AG')}
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <h1 id="account-heading" className="text-2xl font-bold text-agro-ink">
+              <h1 id="account-heading" className="text-2xl font-bold tracking-tight text-agro-ink">
                 {shownProfile?.display_name ?? 'Mi cuenta'}
               </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-primary-soft text-agro-primary-dark">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-primary-soft text-agro-primary-dark border border-agro-primary/20">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Agricultor'}</span>
               </span>
@@ -390,35 +508,53 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
               <article className="lg:col-span-5 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
                 <h2 className="text-base font-bold text-agro-ink">Detalles de la cuenta</h2>
                 <dl className="divide-y divide-agro-border/70 text-sm">
-                  <div className="py-3 flex justify-between gap-3">
-                    <dt className="text-agro-muted">Correo</dt>
+                  <div className="py-3.5 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
+                      <Mail className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                      <span>Correo</span>
+                    </dt>
                     <dd className="font-medium text-agro-ink text-right break-all">
                       {shownProfile?.email}
                     </dd>
                   </div>
-                  <div className="py-3 flex justify-between gap-3">
-                    <dt className="text-agro-muted">Teléfono</dt>
+                  <div className="py-3.5 flex items-start justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0 pt-0.5">
+                      <Phone className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                      <span>Teléfono</span>
+                    </dt>
                     <dd className="font-medium text-agro-ink text-right space-y-1">
-                      <span className="block font-mono text-xs sm:text-sm">
-                        {shownProfile?.phone_number ?? 'No registrado'}
-                      </span>
                       {shownProfile?.phone_number ? (
-                        <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-agro-bg border border-agro-border text-agro-muted">
-                          {shownProfile.phone_verified
-                            ? 'Verificado'
-                            : 'Sin verificar · WhatsApp próximamente'}
+                        <>
+                          <span className="block font-mono text-xs sm:text-sm">
+                            {shownProfile.phone_number}
+                          </span>
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-agro-bg border border-agro-border text-agro-muted">
+                            {shownProfile.phone_verified
+                              ? 'Verificado'
+                              : 'Sin verificar · WhatsApp próximamente'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-agro-bg border border-agro-border text-agro-muted">
+                          No registrado
                         </span>
-                      ) : null}
+                      )}
                     </dd>
                   </div>
-                  <div className="py-3 flex justify-between gap-3">
-                    <dt className="text-agro-muted">Rol</dt>
+                  <div className="py-3.5 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
+                      <ShieldCheck className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                      <span>Rol</span>
+                    </dt>
                     <dd className="font-semibold text-agro-primary-dark">
                       {shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Usuario agricultor'}
                     </dd>
                   </div>
-                  <div className="py-3 flex justify-between gap-3">
-                    <dt className="text-agro-muted">Cuenta creada</dt>
+                  <div className="py-3.5 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
+                      <Calendar className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                      <span>Cuenta creada</span>
+                    </dt>
                     <dd className="font-medium text-agro-ink text-right">
                       {shownProfile?.created_at ? formatDateTimeEs(shownProfile.created_at) : '—'}
                     </dd>
@@ -504,13 +640,18 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                         onChange={(e) => setPhoneLocal(e.target.value)}
                         aria-invalid={Boolean(phoneFieldError)}
                         aria-describedby="account-phone-help account-phone-error"
-                        placeholder="987 654 321 (dejar vacío para quitar)"
+                        placeholder={
+                          shownProfile?.phone_number
+                            ? '987 654 321 (dejar vacío para quitar)'
+                            : '987 654 321'
+                        }
                         className="agro-input flex-1 min-w-0"
                       />
                     </div>
                     <p id="account-phone-help" className="text-xs text-agro-muted">
-                      Sin verificar · avisos por WhatsApp próximamente. Deja el campo vacío y guarda
-                      si deseas quitar tu número.
+                      {shownProfile?.phone_number
+                        ? 'Sin verificar · avisos por WhatsApp próximamente. Deja el campo vacío y guarda si deseas quitar tu número.'
+                        : 'Opcional · sin verificar por ahora; los avisos por WhatsApp se habilitarán próximamente.'}
                     </p>
                     {phoneFieldError ? (
                       <p id="account-phone-error" role="alert" className="text-sm text-agro-error">
@@ -543,19 +684,23 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
         </div>
       ) : null}
 
-      {/* PANEL 2: Seguridad (cambio de contraseña) */}
+      {/* PANEL 2: Seguridad — grid equilibrado de 2 columnas (7 + 5) */}
       {activeTab === 'security' ? (
-        <div id="panel-security" role="tabpanel" aria-labelledby="tab-security">
-          <article className="max-w-xl rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
+        <div
+          id="panel-security"
+          role="tabpanel"
+          aria-labelledby="tab-security"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+        >
+          <article className="lg:col-span-7 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
             <div className="space-y-1">
               <h2 className="text-base font-bold text-agro-ink">Cambiar contraseña</h2>
               <p className="text-sm text-agro-muted">
-                Al actualizar tu contraseña se cerrarán automáticamente las sesiones previas en
-                otros dispositivos.
+                Al actualizar tu contraseña se cerrarán todas las sesiones activas, incluida la de
+                este dispositivo, y te pediremos iniciar sesión nuevamente.
               </p>
             </div>
 
-            {passwordSuccess ? <AlertBanner variant="success" message={passwordSuccess} /> : null}
             {passwordError ? (
               <AlertBanner
                 variant="error"
@@ -655,17 +800,31 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                 >
                   Confirmar nueva contraseña
                 </label>
-                <input
-                  id="security-confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={128}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  aria-invalid={Boolean(passwordFieldErrors.confirmPassword)}
-                  className="agro-input"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    id="security-confirm-password"
+                    type={showConfirm ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    maxLength={128}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    aria-invalid={Boolean(passwordFieldErrors.confirmPassword)}
+                    className="agro-input pr-12"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((prev) => !prev)}
+                    aria-label={
+                      showConfirm
+                        ? 'Ocultar confirmación de contraseña'
+                        : 'Mostrar confirmación de contraseña'
+                    }
+                    className="absolute inset-y-0 right-0 px-3 inline-flex items-center justify-center text-agro-muted hover:text-agro-ink min-w-touch"
+                  >
+                    {showConfirm ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
                 {passwordFieldErrors.confirmPassword ? (
                   <p role="alert" className="text-sm text-agro-error">
                     {passwordFieldErrors.confirmPassword}
@@ -692,10 +851,63 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
               </button>
             </form>
           </article>
+
+          <div className="lg:col-span-5 space-y-5">
+            {/* Sesiones activas (#3) */}
+            <article className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-agro-ink">Sesiones activas</h2>
+                <p className="text-sm text-agro-muted">
+                  Si iniciaste sesión en un teléfono prestado o sospechas de un acceso no autorizado,
+                  revoca de inmediato todas tus sesiones activas en todos los dispositivos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutAllError(null);
+                  setLogoutAllOpen(true);
+                }}
+                className="agro-btn-secondary rounded-full w-full sm:w-auto"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>Cerrar sesión en todos los dispositivos</span>
+              </button>
+            </article>
+
+            {/* Zona de peligro: Eliminación permanente de cuenta (#4) */}
+            <article className="rounded-2xl bg-agro-surface border border-agro-error/35 shadow-sm p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="h-10 w-10 rounded-xl bg-agro-error-bg text-agro-error flex items-center justify-center shrink-0">
+                  <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-agro-error">Zona de peligro</h2>
+                  <p className="text-sm text-agro-muted">
+                    Eliminar tu cuenta es permanente e irreversible. Se anonimizarán tus datos
+                    personales y se borrarán tus diagnósticos, fotografías privadas y notificaciones.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletePassword('');
+                  setDeleteConfirmation('');
+                  setDeleteError(null);
+                  setDeleteModalOpen(true);
+                }}
+                className="agro-btn-secondary rounded-full text-agro-error border-agro-error/40 hover:bg-agro-error-bg/50 w-full sm:w-auto"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Eliminar mi cuenta</span>
+              </button>
+            </article>
+          </div>
         </div>
       ) : null}
 
-      {/* PANEL 3: Preferencias de notificaciones */}
+      {/* PANEL 3: Preferencias de notificaciones — grid equilibrado (7 + 5) */}
       {activeTab === 'notifications' ? (
         <div id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications">
           {prefsLoading ? (
@@ -703,79 +915,272 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
           ) : prefsError && !prefsLoaded ? (
             <ErrorState error={prefsError} onRetry={() => void loadPreferences()} />
           ) : (
-            <article className="max-w-xl rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <h2 className="text-base font-bold text-agro-ink">Preferencias de notificación</h2>
-                  <p className="text-sm text-agro-muted">
-                    Los avisos dentro de la plataforma siempre permanecen activos. Aquí eliges si
-                    también deseas recibir correo cuando finalice un diagnóstico.
-                  </p>
-                </div>
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${
-                    emailEnabled
-                      ? 'bg-agro-primary-soft text-agro-primary-dark'
-                      : 'bg-agro-bg text-agro-muted border border-agro-border'
-                  }`}
-                >
-                  {emailEnabled ? 'Activado' : 'Desactivado'}
-                </span>
-              </div>
-
-              {prefsSuccess ? <AlertBanner variant="success" message={prefsSuccess} /> : null}
-              {prefsError ? (
-                <AlertBanner
-                  variant="error"
-                  title={prefsError.title}
-                  message={prefsError.message}
-                  correlationId={prefsError.correlationId}
-                />
-              ) : null}
-
-              <form onSubmit={handleSavePreferences} className="space-y-4">
-                <label className="flex items-start gap-3.5 p-4 rounded-xl border border-agro-border bg-agro-bg/50 cursor-pointer">
-                  <input
-                    id="pref-email-enabled"
-                    type="checkbox"
-                    checked={emailEnabled}
-                    onChange={(e) => setEmailEnabled(e.target.checked)}
-                    className="mt-1 h-5 w-5 rounded border-agro-border text-agro-primary focus:ring-agro-primary shrink-0"
-                  />
-                  <span className="space-y-0.5">
-                    <span className="flex items-center gap-1.5 text-sm font-semibold text-agro-ink">
-                      <Mail className="h-4 w-4 text-agro-primary" aria-hidden="true" />
-                      <span>Recibir avisos por correo electrónico</span>
-                    </span>
-                    <span className="block text-xs text-agro-muted">
-                      Te avisaremos por correo cuando un diagnóstico pase a Completado, No
-                      concluyente o Fallido.
-                    </span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <article className="lg:col-span-7 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h2 className="text-base font-bold text-agro-ink">
+                      Preferencias de notificación
+                    </h2>
+                    <p className="text-sm text-agro-muted">
+                      Los avisos dentro de la plataforma siempre permanecen activos. Aquí eliges si
+                      también deseas recibir correo cuando finalice un diagnóstico.
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                      emailEnabled
+                        ? 'bg-agro-primary-soft text-agro-primary-dark'
+                        : 'bg-agro-bg text-agro-muted border border-agro-border'
+                    }`}
+                  >
+                    {emailEnabled ? 'Activado' : 'Desactivado'}
                   </span>
-                </label>
+                </div>
 
-                <button
-                  type="submit"
-                  disabled={prefsSaving}
-                  className="agro-btn-primary rounded-full"
-                >
-                  {prefsSaving ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      <span>Guardando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4" aria-hidden="true" />
-                      <span>Guardar preferencias</span>
-                    </>
-                  )}
-                </button>
-              </form>
-            </article>
+                {prefsSuccess ? <AlertBanner variant="success" message={prefsSuccess} /> : null}
+                {prefsError ? (
+                  <AlertBanner
+                    variant="error"
+                    title={prefsError.title}
+                    message={prefsError.message}
+                    correlationId={prefsError.correlationId}
+                  />
+                ) : null}
+
+                <form onSubmit={handleSavePreferences} className="space-y-4">
+                  <label className="flex items-center justify-between gap-4 p-4 rounded-xl border border-agro-border bg-agro-bg/50 hover:bg-agro-primary-soft/20 cursor-pointer transition-colors">
+                    <span className="flex items-start gap-3 min-w-0">
+                      <span className="h-9 w-9 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0 mt-0.5">
+                        <Mail className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="space-y-0.5">
+                        <span className="block text-sm font-semibold text-agro-ink">
+                          Recibir avisos por correo electrónico
+                        </span>
+                        <span className="block text-xs text-agro-muted">
+                          Te avisaremos por correo cuando un diagnóstico pase a Completado, No
+                          concluyente o Fallido.
+                        </span>
+                      </span>
+                    </span>
+
+                    <span className="relative inline-flex items-center shrink-0">
+                      <input
+                        id="pref-email-enabled"
+                        type="checkbox"
+                        checked={emailEnabled}
+                        onChange={(e) => setEmailEnabled(e.target.checked)}
+                        className="peer sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="w-11 h-6 rounded-full bg-agro-border peer-checked:bg-agro-primary peer-focus-visible:ring-2 peer-focus-visible:ring-agro-primary peer-focus-visible:ring-offset-2 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-5"
+                      />
+                    </span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={prefsSaving}
+                    className="agro-btn-primary rounded-full"
+                  >
+                    {prefsSaving ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>Guardando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" aria-hidden="true" />
+                        <span>Guardar preferencias</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+              </article>
+
+              <article className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#16291D] via-[#1A3323] to-[#122217] text-white border border-[#2D553B] shadow-md p-6 space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-9 w-9 rounded-xl bg-white/10 text-[#9CE3AE] flex items-center justify-center shrink-0">
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <h2 className="text-base font-bold text-white">¿Qué avisos enviamos?</h2>
+                </div>
+                <ul className="space-y-2.5 text-xs sm:text-sm text-white/85">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2
+                      className="h-4 w-4 text-[#9CE3AE] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="text-white">Completado:</strong> cuando ya tienes
+                      orientación revisada disponible.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2
+                      className="h-4 w-4 text-[#F6C86E] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="text-white">No concluyente:</strong> con motivo y consejos
+                      para repetir la foto.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2
+                      className="h-4 w-4 text-[#9CE3AE] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="text-white">Privacidad garantizada:</strong> nunca enviamos
+                      tus fotografías ni datos sensibles por correo.
+                    </span>
+                  </li>
+                </ul>
+              </article>
+            </div>
           )}
         </div>
       ) : null}
+
+      {/* Modal de confirmación: cerrar sesión en todos los dispositivos */}
+      <AccessibleModal
+        open={logoutAllOpen}
+        title="¿Cerrar sesión en todos los dispositivos?"
+        onClose={() => {
+          if (!logoutAllBusy) setLogoutAllOpen(false);
+        }}
+      >
+        <div className="space-y-4 text-sm text-agro-ink">
+          <p>
+            Se revocarán todas las sesiones activas asociadas a tu cuenta, incluida la de este
+            navegador. Tendrás que volver a iniciar sesión con tu correo y contraseña.
+          </p>
+          {logoutAllError ? (
+            <AlertBanner
+              variant="error"
+              title={logoutAllError.title}
+              message={logoutAllError.message}
+              correlationId={logoutAllError.correlationId}
+            />
+          ) : null}
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => void handleLogoutAll()}
+              disabled={logoutAllBusy}
+              className="agro-btn-primary rounded-full flex-1"
+            >
+              {logoutAllBusy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Cerrando sesiones...</span>
+                </>
+              ) : (
+                <span>Sí, cerrar todas las sesiones</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLogoutAllOpen(false)}
+              disabled={logoutAllBusy}
+              className="agro-btn-secondary rounded-full"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </AccessibleModal>
+
+      {/* Modal de confirmación: eliminar cuenta permanentemente */}
+      <AccessibleModal
+        open={deleteModalOpen}
+        title="Eliminar cuenta permanentemente"
+        onClose={() => {
+          if (!deleteBusy) setDeleteModalOpen(false);
+        }}
+      >
+        <form onSubmit={handleDeleteAccount} noValidate className="space-y-4 text-sm text-agro-ink">
+          <p>
+            Esta acción no se puede deshacer. Se revocarán tus sesiones, se anonimizarán tu correo,
+            nombre y teléfono, y se eliminarán tus diagnósticos, fotografías privadas y avisos.
+          </p>
+
+          {deleteError ? (
+            <AlertBanner
+              variant="error"
+              title={deleteError.title}
+              message={
+                deleteError.actionHint
+                  ? `${deleteError.message} ${deleteError.actionHint}`
+                  : deleteError.message
+              }
+              correlationId={deleteError.correlationId}
+            />
+          ) : null}
+
+          <div className="space-y-1.5">
+            <label htmlFor="delete-account-password" className="block text-sm font-semibold">
+              Contraseña actual
+            </label>
+            <input
+              id="delete-account-password"
+              type="password"
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              className="agro-input"
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="delete-account-confirmation" className="block text-sm font-semibold">
+              Escribe <span className="font-mono text-agro-error">ELIMINAR</span> para confirmar
+            </label>
+            <input
+              id="delete-account-confirmation"
+              type="text"
+              autoComplete="off"
+              value={deleteConfirmation}
+              onChange={(e) => setDeleteConfirmation(e.target.value)}
+              placeholder="ELIMINAR"
+              className="agro-input"
+              required
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <button
+              type="submit"
+              disabled={deleteBusy || !deletePassword || deleteConfirmation !== 'ELIMINAR'}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-agro-error hover:bg-red-700 text-white font-semibold inline-flex items-center justify-center gap-2 transition-colors flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {deleteBusy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Eliminando cuenta...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Confirmar eliminación</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(false)}
+              disabled={deleteBusy}
+              className="agro-btn-secondary rounded-full"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </AccessibleModal>
     </section>
   );
 }

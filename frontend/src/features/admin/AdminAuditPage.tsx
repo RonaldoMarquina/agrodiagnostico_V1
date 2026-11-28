@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   ScrollText,
   Shield,
   Stethoscope,
+  X,
 } from 'lucide-react';
 import { createAdminApi } from '../../shared/api/endpoints/admin';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
@@ -25,6 +26,69 @@ interface AuditTabState<T> {
   actionFilter: string;
   loading: boolean;
   error: ResolvedUserError | null;
+}
+
+const QUICK_IDENTITY_FILTERS: { label: string; value: string }[] = [
+  { label: 'Todos', value: '' },
+  { label: 'Accesos fallidos', value: 'LOGIN_FAILED' },
+  { label: 'Inicios de sesión', value: 'LOGIN_SUCCESS' },
+  { label: 'Bloqueos', value: 'USER_BLOCKED' },
+  { label: 'Eliminaciones', value: 'USER_DELETED' },
+];
+
+const QUICK_DIAGNOSIS_FILTERS: { label: string; value: string }[] = [
+  { label: 'Todos', value: '' },
+  { label: 'Apertura de fotos', value: 'ADMIN_VIEW_DIAGNOSIS_IMAGE' },
+];
+
+const ACTION_DESCRIPTIONS: Record<string, string> = {
+  LOGIN_SUCCESS: 'Inicio de sesión',
+  LOGIN_FAILED: 'Intento fallido',
+  LOGOUT: 'Cierre de sesión',
+  USER_REGISTERED: 'Registro de cuenta',
+  USER_BLOCKED: 'Cuenta bloqueada',
+  USER_ACTIVATED: 'Cuenta reactivada',
+  USER_DELETED: 'Cuenta eliminada',
+  ACCOUNT_DELETED: 'Cuenta eliminada',
+  PASSWORD_CHANGED: 'Cambio de contraseña',
+  PASSWORD_RESET_REQUESTED: 'Solicitud de recuperación',
+  PASSWORD_RESET_COMPLETED: 'Contraseña restablecida',
+  PROFILE_UPDATED: 'Perfil actualizado',
+  ADMIN_VIEW_DIAGNOSIS_IMAGE: 'Apertura de foto auditada',
+  CROP_CREATED: 'Cultivo creado',
+  CROP_UPDATED: 'Cultivo actualizado',
+  PROBLEM_CREATED: 'Condición creada',
+  PROBLEM_UPDATED: 'Condición actualizada',
+  RECOMMENDATION_CREATED: 'Recomendación creada',
+  RECOMMENDATION_UPDATED: 'Recomendación actualizada',
+};
+
+function getActionDotStyle(action: string): string {
+  const upper = action.toUpperCase();
+  if (
+    upper.includes('FAILED') ||
+    upper.includes('BLOCKED') ||
+    upper.includes('DELETED') ||
+    upper.includes('REVOKED') ||
+    upper.includes('DENIED')
+  ) {
+    return 'bg-agro-error';
+  }
+  if (
+    upper.includes('VIEW_DIAGNOSIS_IMAGE') ||
+    upper.includes('PASSWORD') ||
+    upper.includes('RESET')
+  ) {
+    return 'bg-agro-warn';
+  }
+  if (upper === 'LOGOUT') {
+    return 'bg-agro-muted';
+  }
+  return 'bg-agro-primary';
+}
+
+function getActionLabel(action: string): string | null {
+  return ACTION_DESCRIPTIONS[action.toUpperCase()] ?? null;
 }
 
 function initialTabState<T>(): AuditTabState<T> {
@@ -131,8 +195,9 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
     setDraftAction(tab === 'identity' ? identityState.actionFilter : diagnosisState.actionFilter);
   }
 
-  function handleApplyFilter() {
-    const clean = draftAction.trim().toUpperCase();
+  function applyActionFilter(rawValue: string) {
+    const clean = rawValue.trim().toUpperCase();
+    setDraftAction(clean);
     if (activeTab === 'identity') {
       setIdentityState((prev) => ({
         ...prev,
@@ -148,6 +213,11 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
         pageIndex: 0,
       }));
     }
+  }
+
+  function handleFilterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    applyActionFilter(draftAction);
   }
 
   function handleNextPage() {
@@ -181,23 +251,25 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
   }
 
   const current = activeTab === 'identity' ? identityState : diagnosisState;
+  const quickFilters =
+    activeTab === 'identity' ? QUICK_IDENTITY_FILTERS : QUICK_DIAGNOSIS_FILTERS;
 
   return (
     <section aria-labelledby="admin-audit-heading" className="space-y-5">
-      {/* Cabecera ejecutiva oscura verde bosque inspirada en Audit Log Overview */}
-      <div className="rounded-[24px] bg-gradient-to-br from-[#132A1C] via-agro-primary-dark to-[#0F2417] text-white p-6 sm:p-7 shadow-md space-y-4">
+      {/* Cabecera ejecutiva oscura verde bosque */}
+      <div className="rounded-[24px] bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] text-white p-6 sm:p-7 shadow-md space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold flex items-center gap-1.5">
+            <p className="text-xs uppercase tracking-wider text-[#9CE3AE] font-semibold flex items-center gap-1.5">
               <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Bitácoras independientes por dominio</span>
             </p>
             <h1 id="admin-audit-heading" className="text-2xl sm:text-3xl font-bold tracking-tight">
               Auditoría de seguridad y diagnósticos
             </h1>
-            <p className="text-sm text-white/80">
-              Cada pestaña consulta exclusivamente su servicio propietario con cursores HMAC
-              independientes y detalles sanitizados sin credenciales.
+            <p className="text-sm text-white/80 max-w-2xl">
+              Cada pestaña consulta su bitácora independiente con registros sanitizados sin
+              credenciales ni contraseñas.
             </p>
           </div>
 
@@ -209,7 +281,7 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
                 : void loadDiagnosis(diagnosisCursor, diagnosisState.actionFilter)
             }
             disabled={current.loading}
-            className="inline-flex items-center justify-center gap-2 min-h-touch px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-2 min-h-touch px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/15 text-white text-sm font-semibold self-start sm:self-auto shrink-0 transition-colors"
           >
             <RefreshCw className={`h-4 w-4 ${current.loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Actualizar</span>
@@ -252,62 +324,77 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
 
       {/* Tabla cronológica con filtro por acción */}
       <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden">
-        <div className="p-4 sm:px-6 border-b border-agro-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 flex-1">
-            <label htmlFor="audit-action-filter" className="sr-only">
-              Filtrar por acción
-            </label>
-            <input
-              id="audit-action-filter"
-              type="text"
-              value={draftAction}
-              onChange={(e) => setDraftAction(e.target.value)}
-              placeholder={
-                activeTab === 'identity'
-                  ? 'Ej. USER_BLOCKED, LOGIN_SUCCESS...'
-                  : 'Ej. ADMIN_VIEW_DIAGNOSIS_IMAGE...'
-              }
-              className="flex-1 min-w-[200px] max-w-sm min-h-touch px-3.5 py-2 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink"
-            />
-            <button
-              type="button"
-              onClick={handleApplyFilter}
-              className="agro-btn-primary text-sm rounded-xl px-4"
-            >
-              <Filter className="h-4 w-4" aria-hidden="true" />
-              <span>Aplicar filtro</span>
-            </button>
-            {current.actionFilter ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftAction('');
-                  if (activeTab === 'identity') {
-                    setIdentityState((prev) => ({
-                      ...prev,
-                      actionFilter: '',
-                      cursorStack: [null],
-                      pageIndex: 0,
-                    }));
-                  } else {
-                    setDiagnosisState((prev) => ({
-                      ...prev,
-                      actionFilter: '',
-                      cursorStack: [null],
-                      pageIndex: 0,
-                    }));
+        <div className="p-4 sm:px-6 border-b border-agro-border space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <form onSubmit={handleFilterSubmit} className="flex flex-wrap items-center gap-2 flex-1">
+              <div className="relative flex-1 min-w-[200px] max-w-sm">
+                <label htmlFor="audit-action-filter" className="sr-only">
+                  Filtrar por acción
+                </label>
+                <input
+                  id="audit-action-filter"
+                  type="text"
+                  value={draftAction}
+                  onChange={(e) => setDraftAction(e.target.value)}
+                  placeholder={
+                    activeTab === 'identity'
+                      ? 'Ej. USER_BLOCKED, LOGIN_FAILED...'
+                      : 'Ej. ADMIN_VIEW_DIAGNOSIS_IMAGE...'
                   }
-                }}
-                className="agro-btn-secondary text-sm rounded-xl px-3"
-              >
-                Limpiar
+                  className="w-full min-h-touch pl-3.5 pr-9 py-2 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink placeholder:text-agro-muted focus:bg-agro-surface focus:border-agro-primary"
+                />
+                {draftAction ? (
+                  <button
+                    type="button"
+                    onClick={() => applyActionFilter('')}
+                    aria-label="Limpiar filtro de acción"
+                    className="h-7 w-7 rounded-lg text-agro-muted hover:text-agro-ink hover:bg-agro-bg flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+              <button type="submit" className="agro-btn-primary text-sm rounded-xl px-4">
+                <Filter className="h-4 w-4" aria-hidden="true" />
+                <span>Aplicar filtro</span>
               </button>
-            ) : null}
+              {current.actionFilter ? (
+                <button
+                  type="button"
+                  onClick={() => applyActionFilter('')}
+                  className="agro-btn-secondary text-sm rounded-xl px-3"
+                >
+                  Limpiar
+                </button>
+              ) : null}
+            </form>
+
+            <span className="text-xs font-mono text-agro-muted tabular-nums">
+              Página {current.pageIndex + 1} · {current.items.length}{' '}
+              {current.items.length === 1 ? 'evento' : 'eventos'}
+            </span>
           </div>
 
-          <span className="text-xs font-mono text-agro-muted">
-            Página {current.pageIndex + 1} · {current.items.length} eventos
-          </span>
+          {/* Atajos rápidos por tipo de evento */}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtros rápidos de auditoría">
+            {quickFilters.map((chip) => {
+              const active = current.actionFilter === chip.value;
+              return (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => applyActionFilter(chip.value)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-agro-primary text-white shadow-sm'
+                      : 'bg-agro-bg text-agro-muted hover:bg-agro-primary-soft/60 hover:text-agro-primary-dark'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="p-4 sm:p-0">
@@ -331,6 +418,17 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
               <EmptyState
                 title="Sin eventos de auditoría"
                 description="No se encontraron registros para el origen y filtro seleccionados."
+                action={
+                  current.actionFilter ? (
+                    <button
+                      type="button"
+                      onClick={() => applyActionFilter('')}
+                      className="agro-btn-secondary rounded-xl text-sm"
+                    >
+                      Mostrar todos los eventos
+                    </button>
+                  ) : undefined
+                }
               />
             </div>
           ) : (
@@ -338,67 +436,135 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-agro-border text-xs font-semibold uppercase tracking-wide text-agro-muted bg-agro-bg/40">
-                    <th className="py-3.5 px-6">Acción</th>
-                    <th className="py-3.5 px-4">Actor</th>
+                    <th className="py-3.5 px-6 whitespace-nowrap">Acción</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Actor</th>
                     <th className="py-3.5 px-4">Recurso / Detalle</th>
-                    <th className="py-3.5 px-4">Correlación</th>
-                    <th className="py-3.5 px-6 text-right">Fecha UTC</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Correlación</th>
+                    <th className="py-3.5 px-6 text-right whitespace-nowrap">Fecha y hora</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-agro-border/70 text-xs sm:text-sm">
                   {activeTab === 'identity'
-                    ? identityState.items.map((row) => (
-                        <tr key={row.id} className="hover:bg-agro-bg/50">
-                          <td className="py-3.5 px-6 font-mono font-semibold text-agro-ink">
-                            <span className="inline-flex items-center gap-2">
+                    ? identityState.items.map((row) => {
+                        const actionLabel = getActionLabel(row.action);
+                        const summary = formatDetailsSummary(row.details);
+                        return (
+                          <tr key={row.id} className="hover:bg-agro-bg/50 transition-colors">
+                            <td className="py-3.5 px-6 whitespace-nowrap">
+                              <div className="flex items-center gap-2.5">
+                                <span
+                                  className={`h-2.5 w-2.5 rounded-full shrink-0 ${getActionDotStyle(row.action)}`}
+                                  aria-hidden="true"
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-xs font-semibold text-agro-ink">
+                                    {row.action}
+                                  </span>
+                                  {actionLabel ? (
+                                    <span className="text-xs text-agro-muted font-normal">
+                                      {actionLabel}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              {row.actor_id ? (
+                                <span
+                                  className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border/80 font-mono text-xs text-agro-muted"
+                                  title={`Actor ID: ${row.actor_id}`}
+                                >
+                                  {row.actor_id.slice(0, 8)}…
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg/70 text-xs font-medium text-agro-muted">
+                                  Sistema
+                                </span>
+                              )}
+                            </td>
+                            <td
+                              className="py-3.5 px-4 text-xs text-agro-muted max-w-xs truncate"
+                              title={summary !== '—' ? summary : undefined}
+                            >
+                              {summary}
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              {row.correlation_id ? (
+                                <span
+                                  className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border/80 font-mono text-xs text-agro-muted"
+                                  title={`Correlación: ${row.correlation_id}`}
+                                >
+                                  {row.correlation_id.slice(0, 8)}…
+                                </span>
+                              ) : (
+                                <span className="text-xs text-agro-muted">—</span>
+                              )}
+                            </td>
+                            <td
+                              className="py-3.5 px-6 text-right text-xs text-agro-muted whitespace-nowrap tabular-nums"
+                              title={`UTC: ${row.created_at}`}
+                            >
+                              {formatDateTimeEs(row.created_at)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    : diagnosisState.items.map((row) => {
+                        const actionLabel = getActionLabel(row.action);
+                        const summary = formatDetailsSummary(row.details);
+                        const fullDetail = `${row.target_type}${row.target_id ? ` (${row.target_id})` : ''} · ${summary}`;
+                        return (
+                          <tr key={row.id} className="hover:bg-agro-bg/50 transition-colors">
+                            <td className="py-3.5 px-6 whitespace-nowrap">
+                              <div className="flex items-center gap-2.5">
+                                <span
+                                  className={`h-2.5 w-2.5 rounded-full shrink-0 ${getActionDotStyle(row.action)}`}
+                                  aria-hidden="true"
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-xs font-semibold text-agro-ink">
+                                    {row.action}
+                                  </span>
+                                  {actionLabel ? (
+                                    <span className="text-xs text-agro-muted font-normal">
+                                      {actionLabel}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
                               <span
-                                className="h-2 w-2 rounded-full bg-agro-primary shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span>{row.action}</span>
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-agro-muted">
-                            {row.actor_id ? `${row.actor_id.slice(0, 8)}…` : 'Sistema'}
-                          </td>
-                          <td className="py-3.5 px-4 text-xs text-agro-muted max-w-xs truncate">
-                            {formatDetailsSummary(row.details)}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-agro-muted">
-                            {row.correlation_id ? `${row.correlation_id.slice(0, 8)}…` : '—'}
-                          </td>
-                          <td className="py-3.5 px-6 text-right text-xs text-agro-muted whitespace-nowrap">
-                            {formatDateTimeEs(row.created_at)}
-                          </td>
-                        </tr>
-                      ))
-                    : diagnosisState.items.map((row) => (
-                        <tr key={row.id} className="hover:bg-agro-bg/50">
-                          <td className="py-3.5 px-6 font-mono font-semibold text-agro-ink">
-                            <span className="inline-flex items-center gap-2">
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border/80 font-mono text-xs text-agro-muted"
+                                title={`Actor ID: ${row.actor_id}`}
+                              >
+                                {row.actor_id.slice(0, 8)}…
+                              </span>
+                            </td>
+                            <td
+                              className="py-3.5 px-4 text-xs text-agro-muted max-w-xs truncate"
+                              title={fullDetail}
+                            >
+                              <span className="font-semibold text-agro-ink">{row.target_type}</span>
+                              {row.target_id ? ` (${row.target_id.slice(0, 8)}…)` : ''} · {summary}
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
                               <span
-                                className="h-2 w-2 rounded-full bg-agro-primary shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span>{row.action}</span>
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-agro-muted">
-                            {row.actor_id.slice(0, 8)}…
-                          </td>
-                          <td className="py-3.5 px-4 text-xs text-agro-muted max-w-xs truncate">
-                            <span className="font-semibold text-agro-ink">{row.target_type}</span>
-                            {row.target_id ? ` (${row.target_id.slice(0, 8)}…)` : ''} ·{' '}
-                            {formatDetailsSummary(row.details)}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-agro-muted">
-                            {row.correlation_id.slice(0, 8)}…
-                          </td>
-                          <td className="py-3.5 px-6 text-right text-xs text-agro-muted whitespace-nowrap">
-                            {formatDateTimeEs(row.created_at)}
-                          </td>
-                        </tr>
-                      ))}
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-agro-bg border border-agro-border/80 font-mono text-xs text-agro-muted"
+                                title={`Correlación: ${row.correlation_id}`}
+                              >
+                                {row.correlation_id.slice(0, 8)}…
+                              </span>
+                            </td>
+                            <td
+                              className="py-3.5 px-6 text-right text-xs text-agro-muted whitespace-nowrap tabular-nums"
+                              title={`UTC: ${row.created_at}`}
+                            >
+                              {formatDateTimeEs(row.created_at)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                 </tbody>
               </table>
             </div>
@@ -406,9 +572,10 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
         </div>
 
         {!current.loading && !current.error && current.items.length > 0 ? (
-          <div className="px-4 sm:px-6 py-3.5 border-t border-agro-border flex items-center justify-between gap-3 bg-agro-bg/30 text-sm">
+          <div className="px-4 sm:px-6 py-3.5 border-t border-agro-border flex flex-wrap items-center justify-between gap-3 bg-agro-bg/30 text-sm">
             <span className="text-xs sm:text-sm text-agro-muted">
-              Cursor independiente ({activeTab}) · Página {current.pageIndex + 1}
+              {activeTab === 'identity' ? 'Bitácora de identidad' : 'Bitácora de diagnósticos'} ·
+              Página {current.pageIndex + 1}
             </span>
             <div className="flex items-center gap-2">
               <button

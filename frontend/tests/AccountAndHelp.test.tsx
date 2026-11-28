@@ -2,9 +2,10 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../src/app/providers/AuthProvider';
 import { AccountPage } from '../src/features/account/AccountPage';
+import { LoginPage } from '../src/features/auth/LoginPage';
 import { HelpPage } from '../src/features/help/HelpPage';
 import { AgroHttpClient } from '../src/shared/api/httpClient';
 import type { ProfileResponse } from '../src/shared/api/types';
@@ -91,7 +92,10 @@ describe('Etapa 2 (3.3) — Mi cuenta (/cuenta)', () => {
     render(
       <MemoryRouter initialEntries={['/cuenta']}>
         <AuthProvider client={client} initialUser={FARMER}>
-          <AccountPage client={client} />
+          <Routes>
+            <Route path="/cuenta" element={<AccountPage client={client} />} />
+            <Route path="/login" element={<LoginPage />} />
+          </Routes>
         </AuthProvider>
       </MemoryRouter>,
     );
@@ -108,7 +112,19 @@ describe('Etapa 2 (3.3) — Mi cuenta (/cuenta)', () => {
       expect(screen.getByText('Tu nombre visible se actualizó correctamente.')).toBeVisible();
     });
 
-    // 2. Cambiar contraseña: error 401 INVALID_CREDENTIALS no dispara refresh, luego éxito
+    // 2. Preferencias de correo
+    fireEvent.click(screen.getByRole('tab', { name: /Notificaciones/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Desactivado')).toBeVisible();
+    });
+    fireEvent.click(screen.getByLabelText(/Recibir avisos por correo electrónico/i));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar preferencias/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Preferencias de notificación guardadas correctamente.')).toBeVisible();
+    });
+    expect(screen.getByText('Activado')).toBeVisible();
+
+    // 3. Cambiar contraseña: error 401 INVALID_CREDENTIALS no dispara refresh; éxito cierra sesión y redirige a /login
     fireEvent.click(screen.getByRole('tab', { name: /Seguridad/i }));
     fireEvent.change(screen.getByLabelText('Contraseña actual'), {
       target: { value: 'clave-incorrecta' },
@@ -131,20 +147,134 @@ describe('Etapa 2 (3.3) — Mi cuenta (/cuenta)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Actualizar contraseña/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Contraseña actualizada correctamente/i)).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+      expect(
+        screen.getByText(/Contraseña actualizada correctamente\. Por seguridad, inicia sesión nuevamente/i),
+      ).toBeVisible();
+    });
+    expect(client.getSessionTokens()).toBeNull();
+  });
+
+  test('permite cerrar sesión en todos los dispositivos y redirige a /login', async () => {
+    const client = new AgroHttpClient('');
+    client.setSessionTokens({ accessToken: 'tok-all', csrfToken: 'csrf-all' });
+    let logoutAllCalled = false;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/v1/profile') {
+        return new Response(JSON.stringify(FARMER), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/v1/auth/logout-all' && init?.method === 'POST') {
+        logoutAllCalled = true;
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 404 });
     });
 
-    // 3. Preferencias de correo
-    fireEvent.click(screen.getByRole('tab', { name: /Notificaciones/i }));
+    render(
+      <MemoryRouter initialEntries={['/cuenta']}>
+        <AuthProvider client={client} initialUser={FARMER}>
+          <Routes>
+            <Route path="/cuenta" element={<AccountPage client={client} />} />
+            <Route path="/login" element={<LoginPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Seguridad/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar sesión en todos los dispositivos/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sí, cerrar todas las sesiones/i }));
+
     await waitFor(() => {
-      expect(screen.getByText('Desactivado')).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+      expect(screen.getByText('Se cerró tu sesión en todos los dispositivos.')).toBeVisible();
     });
-    fireEvent.click(screen.getByLabelText(/Recibir avisos por correo electrónico/i));
-    fireEvent.click(screen.getByRole('button', { name: /Guardar preferencias/i }));
+    expect(logoutAllCalled).toBe(true);
+    expect(client.getSessionTokens()).toBeNull();
+  });
+
+  test('zona de peligro exige contraseña + ELIMINAR, traduce 409 último admin y redirige a /login en 204', async () => {
+    const client = new AgroHttpClient('');
+    client.setSessionTokens({ accessToken: 'tok-del', csrfToken: 'csrf-del' });
+    let deleteAttempts = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/v1/profile') {
+        return new Response(JSON.stringify(FARMER), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/v1/profile/delete' && init?.method === 'POST') {
+        deleteAttempts += 1;
+        const body = JSON.parse(String(init.body)) as {
+          current_password: string;
+          confirmation: string;
+        };
+        expect(body.confirmation).toBe('ELIMINAR');
+        if (deleteAttempts === 1) {
+          return new Response(
+            JSON.stringify({
+              code: 'LAST_ADMIN_CANNOT_DELETE',
+              message: 'No puedes eliminar la última cuenta de administrador activa.',
+              correlation_id: '44444444-4444-4444-8444-444444444444',
+            }),
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/cuenta']}>
+        <AuthProvider client={client} initialUser={FARMER}>
+          <Routes>
+            <Route path="/cuenta" element={<AccountPage client={client} />} />
+            <Route path="/login" element={<LoginPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Seguridad/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Eliminar mi cuenta/i }));
+
+    const confirmBtn = screen.getByRole('button', { name: /Confirmar eliminación/i });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(document.getElementById('delete-account-password') as HTMLInputElement, {
+      target: { value: 'ClaveValida123!' },
+    });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(document.getElementById('delete-account-confirmation') as HTMLInputElement, {
+      target: { value: 'ELIMINAR' },
+    });
+    expect(confirmBtn).toBeEnabled();
+
+    // Primer intento devuelve 409 LAST_ADMIN_CANNOT_DELETE
+    fireEvent.click(confirmBtn);
     await waitFor(() => {
-      expect(screen.getByText('Preferencias de notificación guardadas correctamente.')).toBeVisible();
+      expect(
+        screen.getByText(/No puedes eliminar la última cuenta de administrador activa\./i),
+      ).toBeVisible();
     });
-    expect(screen.getByText('Activado')).toBeVisible();
+
+    // Segundo intento devuelve 204 y redirige a /login
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+      expect(screen.getByText(/Tu cuenta fue eliminada/i)).toBeVisible();
+    });
+    expect(client.getSessionTokens()).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ export type ErrorContext =
   | 'register'
   | 'profile'
   | 'password_change'
+  | 'account_delete'
   | 'diagnosis'
   | 'diagnosis_upload'
   | 'diagnosis_cancel'
@@ -132,6 +133,27 @@ export function resolveUserError(
     };
   }
 
+  if (normalizedCode === 'LAST_ADMIN_CANNOT_DELETE') {
+    return {
+      title: 'No se puede eliminar la cuenta',
+      message: 'No puedes eliminar la última cuenta de administrador activa.',
+      actionHint: 'Asigna o habilita otro administrador antes de eliminar esta cuenta.',
+      correlationId,
+      status,
+      code: normalizedCode,
+    };
+  }
+
+  if (normalizedCode === 'ACCOUNT_DELETED') {
+    return {
+      title: 'Cuenta eliminada',
+      message: 'Esta cuenta fue eliminada permanentemente y ya no puede modificarse.',
+      correlationId,
+      status,
+      code: normalizedCode,
+    };
+  }
+
   if (normalizedCode === 'ACCOUNT_BLOCKED' || normalizedCode === 'ACCOUNT_INACTIVE') {
     return {
       title: 'Cuenta suspendida',
@@ -181,7 +203,10 @@ export function resolveUserError(
   }
 
   if (status === 401) {
-    if (context === 'password_change' && normalizedCode === 'INVALID_CREDENTIALS') {
+    if (
+      (context === 'password_change' || context === 'account_delete') &&
+      normalizedCode === 'INVALID_CREDENTIALS'
+    ) {
       return {
         title: 'Contraseña actual incorrecta',
         message: 'La contraseña actual no es correcta.',
