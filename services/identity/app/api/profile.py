@@ -1,20 +1,23 @@
-"""User profile management endpoints: get, patch, password change."""
+"""User profile management endpoints: get, patch, password change, and account deletion."""
 from app.infrastructure.audit import audit_entry
 from datetime import datetime, timezone
+import uuid
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_correlation_id, get_current_user
+from app.api.auth import _clear_auth_cookies
+from app.api.deps import get_correlation_id, get_current_user, validate_origin
 from app.api.schemas import (
+    AccountDeleteRequest,
     MessageResponse,
     PasswordChangeRequest,
     ProfilePatchRequest,
     ProfileResponse,
 )
-from app.domain.models import RefreshSession, User
+from app.domain.models import IdentityOutbox, PasswordRecoveryToken, RefreshSession, User
 from app.infrastructure.security import hash_password, verify_password
 from app.persistence import get_db
 
@@ -111,6 +114,7 @@ def patch_profile(
     operation_id="identity_change_password",
 )
 def change_password(
+    response: Response,
     payload: PasswordChangeRequest,
     current_user: User = Depends(get_current_user),
     correlation_id: UUID = Depends(get_correlation_id),
@@ -157,4 +161,118 @@ def change_password(
     ))
     db.commit()
 
+    # 4. Expire browser auth cookies so F5 cannot attempt refresh on revoked session
+    _clear_auth_cookies(response)
+
     return MessageResponse(message="Contraseña actualizada exitosamente.")
+
+
+@router.post(
+    "/delete",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="identity_delete_profile",
+)
+def delete_profile(
+    request: Request,
+    response: Response,
+    payload: AccountDeleteRequest,
+    current_user: User = Depends(get_current_user),
+    correlation_id: UUID = Depends(get_correlation_id),
+    origin: str = Depends(validate_origin),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "INVALID_CREDENTIALS",
+                "message": "La contraseña actual no es correcta.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    # Guard: never allow deleting the last active administrator (ADR-0018 D2)
+    if current_user.role == "ADMIN":
+        admin_query = db.query(User.id).filter(User.role == "ADMIN", User.status == "ACTIVE")
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            admin_query = admin_query.with_for_update()
+        active_admins = admin_query.all()
+        if len(active_admins) <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "LAST_ADMIN_CANNOT_DELETE",
+                    "message": "No puedes eliminar la última cuenta de administrador activa.",
+                    "correlation_id": str(correlation_id),
+                },
+            )
+
+    now = datetime.now(timezone.utc)
+    now_iso = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent", "")[:500]
+
+    # 1. Anonymize PII in-place to preserve append-only audit_logs immutability trigger
+    current_user.email = f"deleted-{current_user.id}@deleted.invalid"
+    current_user.display_name = "Usuario eliminado"
+    current_user.phone_number = None
+    current_user.phone_verified_at = None
+    current_user.password_hash = "!DELETED!"
+    current_user.status = "DELETED"
+    current_user.deleted_at = now
+    current_user.updated_at = now
+
+    # 2. Revoke all active refresh sessions and unused recovery tokens
+    db.query(RefreshSession).filter(
+        RefreshSession.user_id == current_user.id,
+        RefreshSession.revoked_at.is_(None),
+    ).update({RefreshSession.revoked_at: now}, synchronize_session=False)
+
+    db.query(PasswordRecoveryToken).filter(
+        PasswordRecoveryToken.user_id == current_user.id,
+        PasswordRecoveryToken.used_at.is_(None),
+    ).update({PasswordRecoveryToken.used_at: now}, synchronize_session=False)
+
+    # 3. Record immutable audit entry without PII
+    db.add(
+        audit_entry(
+            correlation_id=correlation_id,
+            user_id=current_user.id,
+            event_type="USER_DELETED",
+            ip_address=client_ip,
+            user_agent=user_agent,
+            details={"self_deleted": True},
+        )
+    )
+
+    # 4. Insert transactional outbox event UserAccountDeleted v1 (no PII/tokens)
+    event_id = uuid.uuid4()
+    envelope = {
+        "event_id": str(event_id),
+        "event_type": "UserAccountDeleted",
+        "schema_version": 1,
+        "occurred_at": now_iso,
+        "correlation_id": str(correlation_id),
+        "payload": {
+            "user_id": str(current_user.id),
+            "deleted_at": now_iso,
+        },
+    }
+    db.add(
+        IdentityOutbox(
+            event_id=event_id,
+            event_type="UserAccountDeleted",
+            schema_version=1,
+            routing_key="identity.user-deleted.v1",
+            envelope=envelope,
+            user_id=current_user.id,
+            created_at=now,
+            available_at=now,
+        )
+    )
+
+    db.commit()
+
+    _clear_auth_cookies(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response

@@ -65,6 +65,7 @@ _VALIDATOR_V1: Optional[Draft202012Validator] = None
 _VALIDATOR_V2: Optional[Draft202012Validator] = None
 _VALIDATOR_ANALYZED_V1: Optional[Draft202012Validator] = None
 _VALIDATOR_FINISHED_V1: Optional[Draft202012Validator] = None
+_VALIDATOR_USER_DELETED_V1: Optional[Draft202012Validator] = None
 
 
 def get_v1_validator() -> Draft202012Validator:
@@ -107,6 +108,16 @@ def get_finished_v1_validator() -> Draft202012Validator:
     return _VALIDATOR_FINISHED_V1
 
 
+def get_user_deleted_v1_validator() -> Draft202012Validator:
+    global _VALIDATOR_USER_DELETED_V1
+    if _VALIDATOR_USER_DELETED_V1 is None:
+        p = CONTRACTS_ROOT / "events" / "UserAccountDeleted.v1.schema.json"
+        raw = _read_json(p)
+        resolved = _resolve_schema(raw, p, CONTRACTS_ROOT)
+        _VALIDATOR_USER_DELETED_V1 = Draft202012Validator(resolved, format_checker=FormatChecker())
+    return _VALIDATOR_USER_DELETED_V1
+
+
 def compute_canonical_hash(payload: Any) -> str:
     """Compute SHA-256 hash of canonically formatted JSON (sorted keys, no extra whitespace)."""
     canonical_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -139,6 +150,23 @@ def validate_diagnosis_finished_v1(data: Any) -> Tuple[bool, Optional[str]]:
     if data.get("schema_version") != 1:
         return False, f"UNKNOWN_SCHEMA_VERSION: {data.get('schema_version')}"
     validator = get_finished_v1_validator()
+    errors = sorted(validator.iter_errors(data), key=lambda e: e.path)
+    if errors:
+        first_err = errors[0]
+        path_str = "/".join(map(str, first_err.path)) or "root"
+        return False, f"SCHEMA_VALIDATION_FAILED: {path_str} {first_err.message}"
+    return True, None
+
+
+def validate_user_account_deleted_v1(data: Any) -> Tuple[bool, Optional[str]]:
+    """Validate incoming message against UserAccountDeleted v1 contract (ADR-0018)."""
+    if not isinstance(data, dict):
+        return False, "MALFORMED_MESSAGE: Payload is not a JSON object"
+    if data.get("event_type") != "UserAccountDeleted":
+        return False, f"UNSUPPORTED_EVENT_TYPE: {data.get('event_type')}"
+    if data.get("schema_version") != 1:
+        return False, f"UNKNOWN_SCHEMA_VERSION: {data.get('schema_version')}"
+    validator = get_user_deleted_v1_validator()
     errors = sorted(validator.iter_errors(data), key=lambda e: e.path)
     if errors:
         first_err = errors[0]

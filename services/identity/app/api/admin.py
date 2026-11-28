@@ -310,6 +310,15 @@ def block_user(
                 "correlation_id": str(correlation_id),
             },
         )
+    if target.status == "DELETED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ACCOUNT_DELETED",
+                "message": "La cuenta fue eliminada permanentemente y no puede modificarse.",
+                "correlation_id": str(correlation_id),
+            },
+        )
 
     now = datetime.now(timezone.utc)
     target.status = "BLOCKED"
@@ -367,6 +376,15 @@ def activate_user(
             detail={
                 "code": "NOT_FOUND",
                 "message": "Usuario no encontrado.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+    if target.status == "DELETED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ACCOUNT_DELETED",
+                "message": "La cuenta fue eliminada permanentemente y no puede modificarse.",
                 "correlation_id": str(correlation_id),
             },
         )

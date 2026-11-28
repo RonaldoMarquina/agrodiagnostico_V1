@@ -28,6 +28,7 @@ from app.infrastructure.email import (
 from app.infrastructure.event_validation import (
     compute_canonical_hash,
     validate_diagnosis_finished_v1,
+    validate_user_account_deleted_v1,
 )
 from app.infrastructure.internal_client import (
     ContactLookupTransientError,
@@ -42,6 +43,8 @@ logger = logging.getLogger("notification.consumer")
 
 CONSUMER_NAME = "notification-consumer"
 QUEUE_NAME = "notification.diagnosis-finished.v1"
+USER_DELETED_CONSUMER_NAME = "notification-user-deleted"
+USER_DELETED_QUEUE_NAME = "notification.user-deleted.v1"
 DEFAULT_RETRY_BACKOFF_SECONDS = (5, 15, 30)
 
 
@@ -353,6 +356,148 @@ class DiagnosisFinishedConsumer:
         )
 
 
+class UserAccountDeletedNotificationConsumer:
+    """Consumes UserAccountDeleted v1 idempotently and purges owner notifications & preferences (ADR-0018)."""
+
+    def __init__(self, db_session_factory: Callable[[], Session]):
+        self.db_session_factory = db_session_factory
+
+    def process_message(
+        self,
+        channel: Any,
+        delivery_tag: Any,
+        body: bytes,
+        routing_key: str,
+        publish_channel: Any = None,
+    ) -> bool:
+        dlq_channel = publish_channel if publish_channel is not None else channel
+
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+        except Exception:
+            return self._quarantine_and_ack(
+                channel=channel,
+                dlq_channel=dlq_channel,
+                delivery_tag=delivery_tag,
+                raw_payload=body,
+                routing_key=routing_key,
+                reason_code="MALFORMED_JSON",
+            )
+
+        is_valid, reason_code = validate_user_account_deleted_v1(parsed)
+        if not is_valid:
+            evt_id, cid = DiagnosisFinishedConsumer._extract_safe_ids(parsed)
+            return self._quarantine_and_ack(
+                channel=channel,
+                dlq_channel=dlq_channel,
+                delivery_tag=delivery_tag,
+                raw_payload=body,
+                routing_key=routing_key,
+                reason_code=reason_code or "SCHEMA_VALIDATION_FAILED",
+                event_id=evt_id,
+                correlation_id=cid,
+            )
+
+        event_id = uuid.UUID(parsed["event_id"])
+        correlation_id = uuid.UUID(parsed["correlation_id"])
+        user_id = uuid.UUID(parsed["payload"]["user_id"])
+        canonical_hash = compute_canonical_hash(parsed)
+        quarantined_collision = False
+
+        try:
+            with self.db_session_factory() as db:
+                existing_inbox = db.execute(
+                    select(NotificationInbox).where(
+                        NotificationInbox.consumer == USER_DELETED_CONSUMER_NAME,
+                        NotificationInbox.event_id == event_id,
+                    )
+                ).scalar_one_or_none()
+
+                if existing_inbox is not None:
+                    if existing_inbox.payload_hash == canonical_hash:
+                        channel.basic_ack(delivery_tag=delivery_tag)
+                        return True
+                    record_quarantine_and_dlq(
+                        db=db,
+                        routing_key=routing_key,
+                        raw_payload=body,
+                        reason_code="EVENT_ID_COLLISION",
+                        event_id=str(event_id),
+                        correlation_id=str(correlation_id),
+                    )
+                    db.commit()
+                    quarantined_collision = True
+                else:
+                    # Delete delivery attempts, notifications, and preferences atomically for owner
+                    db.query(NotificationDeliveryAttempt).filter(
+                        NotificationDeliveryAttempt.owner_id == user_id
+                    ).delete(synchronize_session=False)
+                    db.query(Notification).filter(
+                        Notification.owner_id == user_id
+                    ).delete(synchronize_session=False)
+                    db.query(NotificationPreference).filter(
+                        NotificationPreference.owner_id == user_id
+                    ).delete(synchronize_session=False)
+                    db.add(
+                        NotificationInbox(
+                            consumer=USER_DELETED_CONSUMER_NAME,
+                            event_id=event_id,
+                            payload_hash=canonical_hash,
+                            diagnosis_id=None,
+                        )
+                    )
+                    db.commit()
+        except Exception as exc:
+            logger.error("Failed purging notifications for deleted user: %s", type(exc).__name__)
+            return False
+
+        if quarantined_collision:
+            self._try_publish_dlq(dlq_channel)
+
+        channel.basic_ack(delivery_tag=delivery_tag)
+        return True
+
+    def _quarantine_and_ack(
+        self,
+        *,
+        channel: Any,
+        dlq_channel: Any,
+        delivery_tag: Any,
+        raw_payload: bytes,
+        routing_key: str,
+        reason_code: str,
+        event_id: Optional[str] = None,
+        correlation_id: Optional[str] = None,
+    ) -> bool:
+        try:
+            with self.db_session_factory() as db:
+                record_quarantine_and_dlq(
+                    db=db,
+                    routing_key=routing_key,
+                    raw_payload=raw_payload,
+                    reason_code=reason_code,
+                    event_id=event_id,
+                    correlation_id=correlation_id,
+                )
+                db.commit()
+        except Exception as exc:
+            logger.error("Failed to persist notification user-deleted quarantine: %s", type(exc).__name__)
+            return False
+
+        self._try_publish_dlq(dlq_channel)
+        channel.basic_ack(delivery_tag=delivery_tag)
+        return True
+
+    def _try_publish_dlq(self, dlq_channel: Any) -> None:
+        if dlq_channel is None:
+            return
+        try:
+            with self.db_session_factory() as db:
+                publish_pending_dlq_outbox(db, dlq_channel)
+        except Exception as exc:
+            logger.warning("DLQ outbox publish deferred: %s", type(exc).__name__)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
     from app.persistence import get_sessionmaker
@@ -377,6 +522,7 @@ def main() -> int:
 
     session_factory = get_sessionmaker()
     consumer = DiagnosisFinishedConsumer(db_session_factory=session_factory)
+    user_deleted_consumer = UserAccountDeletedNotificationConsumer(db_session_factory=session_factory)
     stopping = Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
@@ -390,8 +536,20 @@ def main() -> int:
             publish_channel = connection.channel()
             publish_channel.confirm_delivery()
 
-            def on_message(ch, method, properties, body):
+            def on_finished_message(ch, method, properties, body):
                 ok = consumer.process_message(
+                    ch,
+                    method.delivery_tag,
+                    body,
+                    method.routing_key,
+                    publish_channel=publish_channel,
+                )
+                if not ok:
+                    ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+                    connection.sleep(2)
+
+            def on_user_deleted_message(ch, method, properties, body):
+                ok = user_deleted_consumer.process_message(
                     ch,
                     method.delivery_tag,
                     body,
@@ -404,7 +562,12 @@ def main() -> int:
 
             consume_channel.basic_consume(
                 queue=QUEUE_NAME,
-                on_message_callback=on_message,
+                on_message_callback=on_finished_message,
+                auto_ack=False,
+            )
+            consume_channel.basic_consume(
+                queue=USER_DELETED_QUEUE_NAME,
+                on_message_callback=on_user_deleted_message,
                 auto_ack=False,
             )
             ready_file.touch()

@@ -752,5 +752,36 @@
     ],
     "runtime_verified": true,
     "rule": "Identidad de usuario válida; contador de avisos propios no leídos."
+  },
+  {
+    "operation_id": "identity_logout_all",
+    "security": [
+      {
+        "UserBearer": []
+      }
+    ],
+    "negative_statuses": [
+      400,
+      401,
+      403
+    ],
+    "runtime_verified": true,
+    "rule": "UserBearer válido AND Origin permitido; revoca todas las refresh sessions activas del usuario, audita LOGOUT_ALL y limpia cookies."
+  },
+  {
+    "operation_id": "identity_delete_profile",
+    "security": [
+      {
+        "UserBearer": []
+      }
+    ],
+    "negative_statuses": [
+      400,
+      401,
+      403,
+      409
+    ],
+    "runtime_verified": true,
+    "rule": "UserBearer válido AND Origin permitido AND contraseña actual AND confirmation=ELIMINAR; protege último ADMIN (409), anonimiza PII y emite UserAccountDeleted v1."
   }
 ]

@@ -80,3 +80,33 @@ Cuando un aviso interno se crea para un propietario con `email_enabled = true`, 
 #### Scenario: Protección del endpoint interno de contacto
 - **WHEN** se intenta acceder a `GET /internal/users/{id}/contact` desde el proxy externo, sin autenticación, con Bearer de usuario o con una credencial de servicio con audience o principal incorrectos
 - **THEN** el proxy devuelve `404` externamente y `identity` rechaza llamadas internas no autorizadas con `401` o `403` sin filtrar correos ni existencia de cuentas
+
+### Requirement: Lectura masiva idempotente y contador de avisos no leídos propios
+El sistema SHALL exponer `PATCH /api/v1/notifications/read-all` y `GET /api/v1/notifications/unread-count` para usuarios autenticados activos, aplicando aislamiento estricto por `owner_id == sub` e incluyendo `X-Correlation-ID` y `Cache-Control: private, no-store` en toda respuesta. `PATCH /api/v1/notifications/read-all` SHALL operar sin requerir cuerpo JSON, actualizar atómicamente únicamente los avisos propios con `read_at IS NULL` fijando `read_at` en UTC, conservar inmutable el `read_at` de los avisos ya leídos y responder `200` con `{"updated_count": <entero >= 0>}`. Invocaciones repetidas sin nuevos avisos pendientes SHALL ser idempotentes devolviendo `{"updated_count": 0}`. `GET /api/v1/notifications/unread-count` SHALL responder `200` con `{"unread_count": <entero >= 0>}` contando únicamente los avisos propios con `read_at IS NULL`. Toda invocación sin autenticación válida SHALL responder `401`.
+
+#### Scenario: Lectura masiva idempotente de avisos propios
+- **WHEN** un usuario autenticado con 2 avisos no leídos y 1 aviso ya leído invoca `PATCH /api/v1/notifications/read-all` dos veces consecutivas
+- **THEN** la primera llamada responde `200` con `{"updated_count": 2}` preservando el `read_at` previo del aviso ya leído, y la segunda llamada responde `200` con `{"updated_count": 0}`
+
+#### Scenario: Consulta de contador de avisos no leídos propios
+- **WHEN** un usuario autenticado consulta `GET /api/v1/notifications/unread-count` antes y después de marcar avisos como leídos
+- **THEN** el sistema devuelve `200` con el conteo exacto de avisos propios con `read_at IS NULL`, descendiendo a `0` tras `read-all`
+
+#### Scenario: Aislamiento entre propietarios en lectura masiva y contador
+- **WHEN** el usuario A invoca `PATCH /api/v1/notifications/read-all` mientras el usuario B tiene avisos no leídos
+- **THEN** los avisos del usuario B permanecen intactos y el contador `GET /api/v1/notifications/unread-count` del usuario B no se ve alterado
+
+#### Scenario: Acceso sin autenticación a lectura masiva o contador
+- **WHEN** una solicitud sin token JWT válido invoca `PATCH /api/v1/notifications/read-all` o `GET /api/v1/notifications/unread-count`
+- **THEN** el sistema responde `401` con el envelope de error estándar
+
+### Requirement: Purga asíncrona e idempotente de avisos y preferencias ante eliminación de cuenta
+Notification SHALL consumir eventos `UserAccountDeleted` v1 válidos desde la cola durable `notification.user-deleted.v1` (routing key `identity.user-deleted.v1`), deduplicando por `(consumer='notification-user-deleted', event_id)` en `notification_inbox`. Ante un evento válido no procesado previamente, el sistema SHALL eliminar en una sola transacción atómica todos los avisos internos (`notifications`, propagando en cascada `notification_delivery_attempts`) y las preferencias (`notification_preferences`) pertenecientes a `owner_id == user_id`, persistir la entrada de deduplicación en `notification_inbox` y emitir ACK únicamente después del commit. Ante redelivery idéntico SHALL emitir ACK sin efectos adicionales; ante payload inválido o colisión de `event_id` con contenido distinto SHALL aislar el mensaje en cuarentena con descriptor DLQ sin eliminar datos de ningún usuario.
+
+#### Scenario: Purga completa de avisos, intentos de entrega y preferencias
+- **WHEN** llega un evento `UserAccountDeleted` v1 válido para un `user_id` que posee avisos internos, intentos de correo y preferencias guardadas
+- **THEN** el consumidor elimina en una sola transacción todos sus avisos, intentos de entrega y preferencias, registra la deduplicación en `notification_inbox` y emite ACK
+
+#### Scenario: Redelivery idempotente de UserAccountDeleted en Notification
+- **WHEN** llega nuevamente el mismo evento `UserAccountDeleted` v1 con igual `event_id` y payload
+- **THEN** el consumidor detecta la entrada en `notification_inbox` y emite ACK sin fallar ni alterar datos de otros propietarios

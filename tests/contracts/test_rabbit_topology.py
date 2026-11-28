@@ -64,15 +64,29 @@ class TestRabbitTopologyAndCredentials(unittest.TestCase):
         self.assertFalse(diag_write_re.match("amq.topic"))
         self.assertFalse(diag_write_re.match("other.exchange"))
 
-        # Can read diagnosis-analyzed queues
+        # Can read diagnosis-analyzed and diagnosis-user-deleted queues
         self.assertTrue(diag_read_re.match("diagnosis.diagnosis-analyzed.v1"))
         self.assertTrue(diag_read_re.match("diagnosis.diagnosis-analyzed.v1.dlq"))
+        self.assertTrue(diag_read_re.match("diagnosis.user-deleted.v1"))
+        self.assertTrue(diag_read_re.match("diagnosis.user-deleted.v1.dlq"))
         # CANNOT read ai_inference or notification queues
         self.assertFalse(diag_read_re.match("ai_inference.diagnosis-requested.v1"))
         self.assertFalse(diag_read_re.match("ai_inference.diagnosis-requested.v2"))
         self.assertFalse(diag_read_re.match("notification.diagnosis-finished.v1"))
+        self.assertFalse(diag_read_re.match("notification.user-deleted.v1"))
 
-        # 2. AI Inference permissions
+        # 2. Identity permissions (ADR-0018: write-only to event exchange, never reads queues)
+        ident = SERVICE_PERMISSIONS["rabbit_identity"]
+        ident_read_re = re.compile(ident["read"])
+        ident_write_re = re.compile(ident["write"])
+        ident_cfg_re = re.compile(ident["configure"])
+        self.assertTrue(ident_write_re.match("agrodiagnostico.events"))
+        self.assertFalse(ident_write_re.match("amq.topic"))
+        self.assertFalse(ident_cfg_re.match("agrodiagnostico.events"))
+        self.assertFalse(ident_read_re.match("diagnosis.user-deleted.v1"))
+        self.assertFalse(ident_read_re.match("notification.user-deleted.v1"))
+
+        # 3. AI Inference permissions
         ai = SERVICE_PERMISSIONS["rabbit_ai_inference"]
         ai_read_re = re.compile(ai["read"])
         ai_write_re = re.compile(ai["write"])
@@ -103,8 +117,11 @@ class TestRabbitTopologyAndCredentials(unittest.TestCase):
         # Can read notification queues
         self.assertTrue(notif_read_re.match("notification.diagnosis-finished.v1"))
         self.assertTrue(notif_read_re.match("notification.diagnosis-finished.v1.dlq"))
+        self.assertTrue(notif_read_re.match("notification.user-deleted.v1"))
+        self.assertTrue(notif_read_re.match("notification.user-deleted.v1.dlq"))
         # CANNOT read diagnosis or ai_inference queues
         self.assertFalse(notif_read_re.match("diagnosis.diagnosis-analyzed.v1"))
+        self.assertFalse(notif_read_re.match("diagnosis.user-deleted.v1"))
         self.assertFalse(notif_read_re.match("ai_inference.diagnosis-requested.v2"))
 
     @patch("infra.rabbitmq.bootstrap.pika.BlockingConnection")
@@ -125,15 +142,15 @@ class TestRabbitTopologyAndCredentials(unittest.TestCase):
             auto_delete=False,
         )
 
-        # Must declare all 8 queues as durable
-        self.assertEqual(mock_channel.queue_declare.call_count, 8)
+        # Must declare all 12 queues as durable
+        self.assertEqual(mock_channel.queue_declare.call_count, 12)
         for c in mock_channel.queue_declare.call_args_list:
             self.assertTrue(c.kwargs["durable"])
             self.assertFalse(c.kwargs["auto_delete"])
             self.assertFalse(c.kwargs["exclusive"])
 
-        # Must bind all 8 queues to exchange
-        self.assertEqual(mock_channel.queue_bind.call_count, 8)
+        # Must bind all 12 queues to exchange
+        self.assertEqual(mock_channel.queue_bind.call_count, 12)
 
     @patch("infra.rabbitmq.bootstrap.mgmt_request")
     @patch("infra.rabbitmq.bootstrap.read_secret")
@@ -142,8 +159,8 @@ class TestRabbitTopologyAndCredentials(unittest.TestCase):
 
         provision_users_and_permissions("localhost", 15672, "Basic token")
 
-        # 3 users created + 3 permissions set = 6 calls
-        self.assertEqual(mock_mgmt.call_count, 6)
+        # 4 users created + 4 permissions set = 8 calls
+        self.assertEqual(mock_mgmt.call_count, 8)
 
     @patch("infra.rabbitmq.bootstrap.wait_for_rabbitmq")
     @patch("infra.rabbitmq.bootstrap.declare_topology_amqp")

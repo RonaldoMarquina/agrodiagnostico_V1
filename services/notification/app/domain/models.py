@@ -81,7 +81,7 @@ class NotificationInbox(Base):
     consumer = Column(String(64), primary_key=True)
     event_id = Column(Uuid, primary_key=True)
     payload_hash = Column(String(64), nullable=False)
-    diagnosis_id = Column(Uuid, nullable=False)
+    diagnosis_id = Column(Uuid, nullable=True)
     received_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     __table_args__ = (

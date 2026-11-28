@@ -110,6 +110,8 @@ def validate_package(root):
                     'identity_internal_user_contact',
                     'identity_admin_user_stats',
                     'identity_admin_list_audit',
+                    'identity_logout_all',
+                    'identity_delete_profile',
                     'diagnosis_admin_metrics_summary',
                     'diagnosis_admin_list_audit',
                     'diagnosis_admin_list_models',

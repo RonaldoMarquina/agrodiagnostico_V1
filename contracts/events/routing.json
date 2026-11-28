@@ -64,6 +64,32 @@
       "dlq": "notification.diagnosis-finished.v1.dlq",
       "ack": "after-local-commit",
       "implementation_increment": 5
+    },
+    {
+      "event_type": "UserAccountDeleted",
+      "schema_version": 1,
+      "schema": "UserAccountDeleted.v1.schema.json",
+      "producer": "identity",
+      "consumer": "diagnosis",
+      "routing_key": "identity.user-deleted.v1",
+      "queue": "diagnosis.user-deleted.v1",
+      "durable_queue": true,
+      "dlq": "diagnosis.user-deleted.v1.dlq",
+      "ack": "after-local-commit",
+      "implementation_increment": 5
+    },
+    {
+      "event_type": "UserAccountDeleted",
+      "schema_version": 1,
+      "schema": "UserAccountDeleted.v1.schema.json",
+      "producer": "identity",
+      "consumer": "notification",
+      "routing_key": "identity.user-deleted.v1",
+      "queue": "notification.user-deleted.v1",
+      "durable_queue": true,
+      "dlq": "notification.user-deleted.v1.dlq",
+      "ack": "after-local-commit",
+      "implementation_increment": 5
     }
   ],
   "future_scenarios": [

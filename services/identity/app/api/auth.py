@@ -9,7 +9,7 @@ from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_correlation_id, validate_csrf, validate_origin
+from app.api.deps import get_correlation_id, get_current_user, validate_csrf, validate_origin
 from app.api.schemas import (
     LoginRequest,
     MessageResponse,
@@ -206,7 +206,7 @@ def login(
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent", "")[:500]
 
-    if not user or not verify_password(payload.password, user.password_hash) or user.status != "ACTIVE":
+    if not user or user.status != "ACTIVE" or not verify_password(payload.password, user.password_hash):
         # Audit failed login attempt
         failed_log = audit_entry(correlation_id=correlation_id,
             user_id=user.id if user else None,
@@ -456,6 +456,48 @@ def logout(
 
 
 @router.post(
+    "/logout-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="identity_logout_all",
+)
+def logout_all(
+    request: Request,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    correlation_id: UUID = Depends(get_correlation_id),
+    origin: str = Depends(validate_origin),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent", "")[:500]
+
+    revoked_count = (
+        db.query(RefreshSession)
+        .filter(
+            RefreshSession.user_id == current_user.id,
+            RefreshSession.revoked_at.is_(None),
+        )
+        .update({RefreshSession.revoked_at: now}, synchronize_session=False)
+    )
+    db.add(
+        audit_entry(
+            correlation_id=correlation_id,
+            user_id=current_user.id,
+            event_type="LOGOUT_ALL",
+            ip_address=client_ip,
+            user_agent=user_agent,
+            details={"revoked_sessions": int(revoked_count or 0)},
+        )
+    )
+    db.commit()
+
+    _clear_auth_cookies(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post(
     "/password-recovery",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=MessageResponse,
@@ -542,12 +584,12 @@ def confirm_password_recovery(
         )
 
     user = db.query(User).filter(User.id == rec_token.user_id).first()
-    if not user:
+    if not user or user.status != "ACTIVE":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
                 "code": "INVALID_TOKEN",
-                "message": "Usuario no encontrado.",
+                "message": "Usuario no disponible.",
                 "correlation_id": str(correlation_id),
             },
         )

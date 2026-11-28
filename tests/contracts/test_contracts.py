@@ -26,7 +26,7 @@ class Contracts(unittest.TestCase):
 
     def test_package_and_all_embedded_examples(self):
         report = v.validate_package(CONTRACTS)
-        self.assertEqual(report['operations'], 57)
+        self.assertEqual(report['operations'], 59)
         self.assertEqual(report['extension_openapi'], 1)
         self.assertEqual(report['extension_operations'], 3)
         self.assertGreater(report['embedded_examples'], 100)
@@ -170,14 +170,19 @@ class Contracts(unittest.TestCase):
     def test_event_routing_and_future_guarantees(self):
         routing = v.read(CONTRACTS / 'events/routing.json')
         expected = {
-            ('DiagnosisRequested', 1): ('diagnosis', 'ai_inference', 'diagnosis.requested.v1'),
-            ('DiagnosisRequested', 2): ('diagnosis', 'ai_inference', 'diagnosis.requested.v2'),
-            ('DiagnosisAnalyzed', 1): ('ai_inference', 'diagnosis', 'diagnosis.analyzed.v1'),
-            ('DiagnosisFinished', 1): ('diagnosis', 'notification', 'diagnosis.finished.v1'),
+            ('DiagnosisRequested', 1, 'ai_inference'): ('diagnosis', 'diagnosis.requested.v1'),
+            ('DiagnosisRequested', 2, 'ai_inference'): ('diagnosis', 'diagnosis.requested.v2'),
+            ('DiagnosisAnalyzed', 1, 'diagnosis'): ('ai_inference', 'diagnosis.analyzed.v1'),
+            ('DiagnosisFinished', 1, 'notification'): ('diagnosis', 'diagnosis.finished.v1'),
+            ('UserAccountDeleted', 1, 'diagnosis'): ('identity', 'identity.user-deleted.v1'),
+            ('UserAccountDeleted', 1, 'notification'): ('identity', 'identity.user-deleted.v1'),
         }
-        self.assertEqual(len(routing['events']), 4)
+        self.assertEqual(len(routing['events']), 6)
         for row in routing['events']:
-            self.assertEqual((row['producer'], row['consumer'], row['routing_key']), expected[(row['event_type'], row['schema_version'])])
+            self.assertEqual(
+                (row['producer'], row['routing_key']),
+                expected[(row['event_type'], row['schema_version'], row['consumer'])],
+            )
             self.assertTrue(row['durable_queue'])
             self.assertTrue(row['dlq'])
             self.assertTrue((CONTRACTS / 'events' / row['schema']).is_file())

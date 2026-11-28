@@ -38,9 +38,12 @@ from app.infrastructure.publication_policy import evaluate_publication, predicti
 from app.domain.models import (
     Crop,
     Diagnosis,
+    DiagnosisFeedback,
     DiagnosisInbox,
     DiagnosisOutbox,
     DiagnosisQuarantineMessage,
+    IdempotencyKey,
+    ImageUploadIntent,
     Problem,
     Recommendation,
 )
@@ -49,12 +52,14 @@ from app.infrastructure.event_validation import (
     compute_canonical_hash,
     validate_diagnosis_analyzed_v1,
     validate_diagnosis_finished_v1,
+    validate_user_account_deleted_v1,
 )
 from app.infrastructure.quarantine import (
     publish_dlq_descriptor,
     record_audit_log,
     record_quarantine_message,
 )
+from app.storage import S3StorageAdapter, StorageError, get_storage_adapter
 
 logger = logging.getLogger("diagnosis.consumer")
 
@@ -524,6 +529,248 @@ class DiagnosisAnalyzedConsumer:
         return diag_id, evt_id
 
 
+class UserAccountDeletedConsumer:
+    """Consumes UserAccountDeleted v1 idempotently and purges user diagnoses and S3 photos (ADR-0018)."""
+
+    CONSUMER_NAME = "diagnosis-user-deleted"
+
+    def __init__(
+        self,
+        db_session_factory: Callable[[], Session],
+        storage: Optional[S3StorageAdapter] = None,
+    ):
+        self.db_session_factory = db_session_factory
+        self.storage = storage
+
+    def _get_storage(self) -> S3StorageAdapter:
+        return self.storage if self.storage is not None else get_storage_adapter()
+
+    def process_message(
+        self,
+        channel: Any,
+        delivery_tag: Any,
+        body: bytes,
+        routing_key: str,
+    ) -> bool:
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+        except Exception as ex:
+            return self._quarantine_and_ack(
+                channel=channel,
+                delivery_tag=delivery_tag,
+                raw_payload=body,
+                routing_key=routing_key,
+                error_reason=f"MALFORMED_JSON: {str(ex)[:150]}",
+            )
+
+        is_valid, error_reason = validate_user_account_deleted_v1(parsed)
+        if not is_valid:
+            evt_id = None
+            if isinstance(parsed, dict):
+                try:
+                    evt_id = uuid.UUID(parsed.get("event_id"))
+                except Exception:
+                    evt_id = None
+            return self._quarantine_and_ack(
+                channel=channel,
+                delivery_tag=delivery_tag,
+                raw_payload=body,
+                routing_key=routing_key,
+                error_reason=error_reason or "SCHEMA_VALIDATION_FAILED",
+                event_id=evt_id,
+            )
+
+        event_id = uuid.UUID(parsed["event_id"])
+        correlation_id = uuid.UUID(parsed["correlation_id"])
+        user_id = uuid.UUID(parsed["payload"]["user_id"])
+        canonical_hash = compute_canonical_hash(parsed)
+
+        # Phase 1: check idempotent inbox and gather object keys to delete
+        try:
+            with self.db_session_factory() as session:
+                existing = (
+                    session.execute(
+                        select(DiagnosisInbox).where(
+                            DiagnosisInbox.consumer == self.CONSUMER_NAME,
+                            DiagnosisInbox.event_id == event_id,
+                        )
+                    )
+                    .scalar_one_or_none()
+                )
+                if existing is not None:
+                    if existing.canonical_hash == canonical_hash:
+                        channel.basic_ack(delivery_tag=delivery_tag)
+                        return True
+                    return self._quarantine_and_ack(
+                        channel=channel,
+                        delivery_tag=delivery_tag,
+                        raw_payload=body,
+                        routing_key=routing_key,
+                        error_reason="INBOX_HASH_COLLISION",
+                        event_id=event_id,
+                    )
+
+                diag_keys = [
+                    row[0]
+                    for row in session.query(Diagnosis.object_key)
+                    .filter(Diagnosis.owner_id == user_id)
+                    .all()
+                ]
+                intent_keys = [
+                    row[0]
+                    for row in session.query(ImageUploadIntent.object_key)
+                    .filter(ImageUploadIntent.owner_id == user_id)
+                    .all()
+                ]
+                object_keys = sorted(set(diag_keys) | set(intent_keys))
+        except Exception as exc:
+            logger.error("Failed reading diagnosis rows for user purge: %s", type(exc).__name__)
+            return False
+
+        # Phase 2: delete S3 private objects idempotently BEFORE deleting DB records.
+        # Any transient S3 error defers commit and ACK so RabbitMQ redelivers safely.
+        storage = self._get_storage()
+        try:
+            for key in object_keys:
+                storage.delete_object(key)
+        except StorageError as exc:
+            logger.warning("Transient S3 error during user purge; deferring ACK: %s", type(exc).__name__)
+            return False
+
+        # Phase 3: atomic DB purge + inbox dedupe + operational audit without PII
+        try:
+            with self.db_session_factory() as session:
+                existing = (
+                    session.execute(
+                        select(DiagnosisInbox).where(
+                            DiagnosisInbox.consumer == self.CONSUMER_NAME,
+                            DiagnosisInbox.event_id == event_id,
+                        )
+                    )
+                    .scalar_one_or_none()
+                )
+                if existing is not None:
+                    if existing.canonical_hash == canonical_hash:
+                        channel.basic_ack(delivery_tag=delivery_tag)
+                        return True
+                    return self._quarantine_and_ack(
+                        channel=channel,
+                        delivery_tag=delivery_tag,
+                        raw_payload=body,
+                        routing_key=routing_key,
+                        error_reason="INBOX_HASH_COLLISION",
+                        event_id=event_id,
+                    )
+
+                diag_ids = [
+                    row[0]
+                    for row in session.query(Diagnosis.id)
+                    .filter(Diagnosis.owner_id == user_id)
+                    .all()
+                ]
+                if diag_ids:
+                    session.query(DiagnosisFeedback).filter(
+                        DiagnosisFeedback.diagnosis_id.in_(diag_ids)
+                    ).delete(synchronize_session=False)
+                    session.query(IdempotencyKey).filter(
+                        IdempotencyKey.diagnosis_id.in_(diag_ids)
+                    ).delete(synchronize_session=False)
+                    session.query(DiagnosisOutbox).filter(
+                        DiagnosisOutbox.diagnosis_id.in_(diag_ids)
+                    ).delete(synchronize_session=False)
+
+                # Also clear any stray owner-scoped rows
+                session.query(DiagnosisFeedback).filter(
+                    DiagnosisFeedback.owner_id == user_id
+                ).delete(synchronize_session=False)
+                session.query(IdempotencyKey).filter(
+                    IdempotencyKey.owner_id == user_id
+                ).delete(synchronize_session=False)
+                session.query(ImageUploadIntent).filter(
+                    ImageUploadIntent.owner_id == user_id
+                ).delete(synchronize_session=False)
+
+                purged_diagnoses = (
+                    session.query(Diagnosis)
+                    .filter(Diagnosis.owner_id == user_id)
+                    .delete(synchronize_session=False)
+                )
+
+                session.add(
+                    DiagnosisInbox(
+                        consumer=self.CONSUMER_NAME,
+                        event_id=event_id,
+                        canonical_hash=canonical_hash,
+                        diagnosis_id=None,
+                        lease_token=None,
+                        status="PROCESSED",
+                    )
+                )
+                record_audit_log(
+                    session=session,
+                    actor_id=SYSTEM_ACTOR_ID,
+                    action="USER_DATA_PURGED",
+                    target_type="USER_ACCOUNT",
+                    target_id=str(user_id),
+                    correlation_id=correlation_id,
+                    details={
+                        "purged_diagnoses": int(purged_diagnoses or 0),
+                        "purged_objects": len(object_keys),
+                        "event_id": str(event_id),
+                    },
+                )
+                session.commit()
+        except IntegrityError:
+            # Concurrent duplicate inbox insert -> safe to ACK
+            channel.basic_ack(delivery_tag=delivery_tag)
+            return True
+        except Exception as exc:
+            logger.error("Failed DB commit during diagnosis user purge: %s", type(exc).__name__)
+            return False
+
+        channel.basic_ack(delivery_tag=delivery_tag)
+        return True
+
+    def _quarantine_and_ack(
+        self,
+        channel: Any,
+        delivery_tag: Any,
+        raw_payload: bytes,
+        routing_key: str,
+        error_reason: str,
+        event_id: Optional[uuid.UUID] = None,
+    ) -> bool:
+        try:
+            with self.db_session_factory() as session:
+                quarantine_entry = record_quarantine_message(
+                    session=session,
+                    consumer=self.CONSUMER_NAME,
+                    routing_key=routing_key,
+                    raw_payload=raw_payload,
+                    error_reason=error_reason[:255],
+                    diagnosis_id=None,
+                    event_id=event_id,
+                )
+                session.commit()
+                quarantine_id = quarantine_entry.id
+        except Exception as exc:
+            logger.error("Failed persisting quarantine in user-deleted consumer: %s", type(exc).__name__)
+            return False
+
+        try:
+            with self.db_session_factory() as session:
+                entry = session.get(DiagnosisQuarantineMessage, quarantine_id)
+                if entry and channel is not None:
+                    if publish_dlq_descriptor(channel, entry):
+                        entry.descriptor_sent_at = datetime.now(timezone.utc)
+                        session.commit()
+        except Exception as exc:
+            logger.warning("DLQ publish deferred for user-deleted quarantine: %s", type(exc).__name__)
+
+        channel.basic_ack(delivery_tag=delivery_tag)
+        return True
+
+
 def main() -> int:
     import os
     from pathlib import Path
@@ -548,7 +795,9 @@ def main() -> int:
         retry_delay=2.0,
     )
 
-    consumer = DiagnosisAnalyzedConsumer(db_session_factory=get_sessionmaker())
+    session_factory = get_sessionmaker()
+    consumer = DiagnosisAnalyzedConsumer(db_session_factory=session_factory)
+    user_deleted_consumer = UserAccountDeletedConsumer(db_session_factory=session_factory)
     stopping = Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
@@ -559,13 +808,22 @@ def main() -> int:
             channel = connection.channel()
             channel.basic_qos(prefetch_count=1)
 
-            def on_message(ch, method, properties, body):
+            def on_analyzed_message(ch, method, properties, body):
                 if not consumer.process_message(ch, method.delivery_tag, body, method.routing_key):
                     ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
                     connection.sleep(2)
 
+            def on_user_deleted_message(ch, method, properties, body):
+                if not user_deleted_consumer.process_message(
+                    ch, method.delivery_tag, body, method.routing_key
+                ):
+                    ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+                    connection.sleep(2)
+
             channel.basic_consume(queue="diagnosis.diagnosis-analyzed.v1",
-                                  on_message_callback=on_message, auto_ack=False)
+                                  on_message_callback=on_analyzed_message, auto_ack=False)
+            channel.basic_consume(queue="diagnosis.user-deleted.v1",
+                                  on_message_callback=on_user_deleted_message, auto_ack=False)
             ready_file.touch()
             while not stopping.is_set():
                 connection.process_data_events(time_limit=1)

@@ -22,6 +22,7 @@ def _find_contracts_root() -> Path:
 
 CONTRACTS_ROOT = _find_contracts_root()
 _VALIDATOR_FINISHED_V1: Optional[Draft202012Validator] = None
+_VALIDATOR_USER_DELETED_V1: Optional[Draft202012Validator] = None
 
 
 def _read_json(path: Path) -> dict:
@@ -59,6 +60,16 @@ def get_finished_v1_validator() -> Draft202012Validator:
     return _VALIDATOR_FINISHED_V1
 
 
+def get_user_deleted_v1_validator() -> Draft202012Validator:
+    global _VALIDATOR_USER_DELETED_V1
+    if _VALIDATOR_USER_DELETED_V1 is None:
+        schema_path = CONTRACTS_ROOT / "events" / "UserAccountDeleted.v1.schema.json"
+        raw = _read_json(schema_path)
+        resolved = _resolve_schema(raw, schema_path, CONTRACTS_ROOT)
+        _VALIDATOR_USER_DELETED_V1 = Draft202012Validator(resolved, format_checker=FormatChecker())
+    return _VALIDATOR_USER_DELETED_V1
+
+
 def compute_canonical_hash(payload: Any) -> str:
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
@@ -72,6 +83,20 @@ def validate_diagnosis_finished_v1(data: Any) -> Tuple[bool, Optional[str]]:
     if data.get("schema_version") != 1:
         return False, "UNSUPPORTED_SCHEMA_VERSION"
     validator = get_finished_v1_validator()
+    errors = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
+    if errors:
+        return False, "SCHEMA_VALIDATION_FAILED"
+    return True, None
+
+
+def validate_user_account_deleted_v1(data: Any) -> Tuple[bool, Optional[str]]:
+    if not isinstance(data, dict):
+        return False, "MALFORMED_MESSAGE"
+    if data.get("event_type") != "UserAccountDeleted":
+        return False, "UNSUPPORTED_EVENT_TYPE"
+    if data.get("schema_version") != 1:
+        return False, "UNSUPPORTED_SCHEMA_VERSION"
+    validator = get_user_deleted_v1_validator()
     errors = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
     if errors:
         return False, "SCHEMA_VALIDATION_FAILED"

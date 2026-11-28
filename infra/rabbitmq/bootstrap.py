@@ -52,14 +52,36 @@ QUEUES_AND_BINDINGS = [
         "queue": "notification.diagnosis-finished.v1.dlq",
         "routing_key": "diagnosis.finished.v1.dlq",
     },
+    {
+        "queue": "diagnosis.user-deleted.v1",
+        "routing_key": "identity.user-deleted.v1",
+    },
+    {
+        "queue": "diagnosis.user-deleted.v1.dlq",
+        "routing_key": "identity.user-deleted.v1.dlq",
+    },
+    {
+        "queue": "notification.user-deleted.v1",
+        "routing_key": "identity.user-deleted.v1",
+    },
+    {
+        "queue": "notification.user-deleted.v1.dlq",
+        "routing_key": "identity.user-deleted.v1.dlq",
+    },
 ]
 
 SERVICE_PERMISSIONS = {
+    "rabbit_identity": {
+        "secret": "rabbit_identity_password",
+        "configure": "^$",
+        "write": r"^(agrodiagnostico\.events)$",
+        "read": "^$",
+    },
     "rabbit_diagnosis": {
         "secret": "rabbit_diagnosis_password",
         "configure": "^$",
         "write": r"^(agrodiagnostico\.events)$",
-        "read": r"^(diagnosis\.diagnosis-analyzed\.v1|diagnosis\.diagnosis-analyzed\.v1\.dlq)$",
+        "read": r"^(diagnosis\.diagnosis-analyzed\.v1|diagnosis\.diagnosis-analyzed\.v1\.dlq|diagnosis\.user-deleted\.v1|diagnosis\.user-deleted\.v1\.dlq)$",
     },
     "rabbit_ai_inference": {
         "secret": "rabbit_ai_inference_password",
@@ -71,7 +93,7 @@ SERVICE_PERMISSIONS = {
         "secret": "rabbit_notification_password",
         "configure": "^$",
         "write": r"^(agrodiagnostico\.events)$",
-        "read": r"^(notification\.diagnosis-finished\.v1|notification\.diagnosis-finished\.v1\.dlq)$",
+        "read": r"^(notification\.diagnosis-finished\.v1|notification\.diagnosis-finished\.v1\.dlq|notification\.user-deleted\.v1|notification\.user-deleted\.v1\.dlq)$",
     },
 }
 

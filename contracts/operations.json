@@ -511,5 +511,23 @@
     "status": "implemented",
     "increment": 5,
     "authorization": "user"
+  },
+  {
+    "service": "identity",
+    "method": "POST",
+    "path": "/api/v1/auth/logout-all",
+    "operation_id": "identity_logout_all",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "user"
+  },
+  {
+    "service": "identity",
+    "method": "POST",
+    "path": "/api/v1/profile/delete",
+    "operation_id": "identity_delete_profile",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "user"
   }
 ]

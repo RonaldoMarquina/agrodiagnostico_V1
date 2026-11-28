@@ -1,7 +1,7 @@
 """Pydantic schemas matching contracts/schemas/common.schema.json exactly."""
 from datetime import datetime
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -81,6 +81,12 @@ class PasswordChangeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=12, max_length=128)
+
+
+class AccountDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(..., min_length=1, max_length=128)
+    confirmation: Literal["ELIMINAR"]
 
 
 class RecoveryRequest(BaseModel):

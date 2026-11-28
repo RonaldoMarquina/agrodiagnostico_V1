@@ -43,9 +43,11 @@ class TestNotificationPersistenceModels(unittest.TestCase):
 
     def test_alembic_revision_chain_single_head(self):
         script = ScriptDirectory.from_config(alembic_config())
-        self.assertEqual(script.get_heads(), ["notification_0002"])
-        rev = script.get_revision("notification_0002")
-        self.assertEqual(rev.down_revision, "notification_0001")
+        self.assertEqual(script.get_heads(), ["notification_0003"])
+        rev = script.get_revision("notification_0003")
+        self.assertEqual(rev.down_revision, "notification_0002")
+        prev = script.get_revision("notification_0002")
+        self.assertEqual(prev.down_revision, "notification_0001")
 
     def test_notification_uniqueness_and_status_constraint(self):
         owner_id = uuid.uuid4()

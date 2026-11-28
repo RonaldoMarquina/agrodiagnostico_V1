@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     JSON,
     Uuid,
@@ -35,6 +36,7 @@ class User(Base):
     phone_verified_at = Column(DateTime(timezone=True), nullable=True)
     role = Column(String(20), nullable=False, default="USER")
     status = Column(String(20), nullable=False, default="ACTIVE")
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
@@ -144,4 +146,28 @@ class AuditLog(Base):
         Index("ix_audit_logs_event_type", "event_type"),
         Index("ix_audit_logs_user_id", "user_id"),
         Index("ix_audit_logs_created_at", "created_at"),
+    )
+
+
+class IdentityOutbox(Base):
+    """Transactional outbox for domain events emitted by Identity (ADR-0018)."""
+
+    __tablename__ = "identity_outbox"
+
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    event_id = Column(Uuid, nullable=False, unique=True)
+    event_type = Column(String(64), nullable=False)
+    schema_version = Column(Integer, nullable=False, default=1)
+    routing_key = Column(String(128), nullable=False)
+    envelope = Column(JSON, nullable=False)
+    user_id = Column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    available_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+    claim_token = Column(Uuid, nullable=True)
+    claim_expires_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_identity_outbox_publishable", "sent_at", "available_at", "claim_expires_at"),
+        Index("ix_identity_outbox_user_id", "user_id"),
     )
