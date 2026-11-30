@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "catalog_content_version": "2.0.0",
+  "scope": "V1.5.0-POTATO-BLIGHTS-MIP",
+  "review_basis": "Actualización v2 diferenciada por patógeno y alineada con Manejo Integrado de Plagas (MIP) de SENASA Perú y el Centro Internacional de la Papa (CIP). Orientación general sin dosis, sin prescripciones químicas y sin remedios caseros sin validación.",
+  "reviewed_by": "Responsable del proyecto AgroDiagnostico V1",
+  "reviewed_at": "2026-11-29T14:50:00Z",
+  "review_reference": "PROJECT-OWNER-CATALOG-GUIDANCE-2026-11-29-V2",
+  "sources": [
+    {
+      "organization": "SENASA Peru",
+      "title": "Guía para la implementación de buenas prácticas agrícolas para el cultivo de papa",
+      "url": "https://www.senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf",
+      "consulted_at": "2026-11-29",
+      "relevant_sections": "3.7 rotación; 3.9 malezas; nutrición equilibrada, aporque, saneamiento y prevención fitosanitaria"
+    },
+    {
+      "organization": "Centro Internacional de la Papa (CIP)",
+      "title": "Manejo integrado del tizón tardío, hoja divulgativa 2",
+      "url": "https://cipotato.org/wp-content/uploads/2014/09/003858.pdf",
+      "consulted_at": "2026-11-29",
+      "relevant_sections": "Manejo integrado del tizón tardío, variedades con resistencia parcial, semilla sana, aporque alto, drenaje, saneamiento y límites del control biológico en campo"
+    }
+  ],
+  "recommendations": [
+    {
+      "problem_code": "POTATO_EARLY_BLIGHT",
+      "title": "Orientación integral ante posible tizón temprano de papa (Alternaria solani)",
+      "summary": "Orientación visual de apoyo; no constituye confirmación de laboratorio. Confirme los síntomas en campo con SENASA o un profesional agrícola antes de decidir cualquier intervención.",
+      "cultural_practices": [
+        "Inspeccione primero las hojas inferiores y plantas vecinas, registrando fecha, avance y fotografías de las manchas con anillos concéntricos.",
+        "Mantenga una nutrición equilibrada basada en análisis de suelo y un riego oportuno sin estrés hídrico prolongado, ya que las plantas debilitadas son más susceptibles.",
+        "Realice aporques altos y oportunos para proteger los tubérculos del contacto directo con esporas caídas del follaje.",
+        "Retire y elimine restos de cosecha, plantas voluntarias ('huachas') y malezas hospederas; desinfecte herramientas antes de pasar a otra parcela.",
+        "Para la siguiente campaña, utilice semilla certificada sana y rote el terreno durante 2 a 3 años con cultivos no solanáceos (gramíneas o leguminosas)."
+      ],
+      "biological_control": [
+        "En esquemas de Manejo Integrado de Plagas (MIP), SENASA y centros de investigación evalúan agentes biocontroladores (microorganismos antagonistas de los géneros Trichoderma y Bacillus) como apoyo preventivo temprano.",
+        "Evite remedios caseros sin validación técnica y no aplique bioinsumos sin verificar su registro vigente ante SENASA ni consultar a un profesional agronómico local."
+      ],
+      "preventive_measures": [
+        "Monitoree periódicamente las hojas basales desde etapas tempranas del cultivo, especialmente en periodos cálidos con rocío o humedad alterna.",
+        "Evite regar al atardecer o encharcar los surcos para reducir las horas de follaje mojado que favorecen la infección.",
+        "Consulte a SENASA o a un profesional agrícola antes de aplicar cualquier producto fitosanitario o biológico."
+      ],
+      "source_refs": [
+        "https://www.senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf"
+      ]
+    },
+    {
+      "problem_code": "POTATO_LATE_BLIGHT",
+      "title": "Orientación integral ante posible tizón tardío de papa (Phytophthora infestans)",
+      "summary": "Orientación visual de apoyo; no constituye confirmación de laboratorio. Ante sospecha de tizón tardío, solicite evaluación temprana con SENASA o un profesional agrícola por su rápida propagación en climas húmedos.",
+      "cultural_practices": [
+        "Revise de inmediato las plantas cercanas y el envés de las hojas afectadas, documentando con fecha y fotografías si las lesiones avanzan tras lluvias o neblina.",
+        "Elimine fuentes de inóculo primario destruyendo restos de cosechas previas, montones de descarte y plantas voluntarias ('huachas') dentro y alrededor de la parcela.",
+        "Realice un aporque alto y bien cerrado para formar una barrera física que impida que las esporas lavadas por la lluvia infecten los tubérculos en el suelo.",
+        "Asegure buen drenaje del terreno, ventilación adecuada entre surcos y fertilización equilibrada evitando excesos de nitrógeno que producen follaje muy tierno y húmedo.",
+        "Desinfecte herramientas, calzado y equipos al salir de zonas con síntomas para reducir el traslado mecánico hacia lotes sanos.",
+        "Para futuras campañas, emplee tubérculo-semilla sano certificado, rote al menos 3 años sin solanáceas y seleccione variedades con resistencia parcial recomendadas para su zona."
+      ],
+      "biological_control": [
+        "El CIP señala que el control biológico a campo abierto frente a Phytophthora infestans presenta eficacia limitada bajo alta humedad y no sustituye el manejo integrado ni la consulta técnica oportuna.",
+        "Aunque se investigan microorganismos antagonistas (como Bacillus o Trichoderma) como complemento preventivo, evite remedios caseros sin evidencia y verifique siempre cualquier bioinsumo autorizado con SENASA o un agrónomo."
+      ],
+      "preventive_measures": [
+        "Solicite consulta técnica temprana ante sospecha de tizón tardío, en especial si el pronóstico anuncia lluvias, neblinas o humedad prolongada.",
+        "Mantenga un registro de lluvias y humedad en la parcela para respaldar la toma de decisiones oportuna con asesoramiento técnico.",
+        "Consulte a SENASA o a un profesional agrícola antes de aplicar cualquier producto fitosanitario o biológico."
+      ],
+      "source_refs": [
+        "https://www.senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf",
+        "https://cipotato.org/wp-content/uploads/2014/09/003858.pdf"
+      ]
+    },
+    {
+      "problem_code": "POTATO_HEALTHY",
+      "title": "Buenas prácticas preventivas para conservar el cultivo de papa sano",
+      "summary": "No se detectaron signos visuales claros de tizón temprano ni tizón tardío en esta fotografía. Esto es una orientación visual y no descarta infecciones muy iniciales u otras alteraciones fuera del encuadre.",
+      "cultural_practices": [
+        "Continúe inspeccionando periódicamente hojas inferiores, bordes y envés del follaje, en especial después de lluvias, neblinas o cambios bruscos de humedad.",
+        "Mantenga una fertilización equilibrada según análisis de suelo y un riego oportuno sin encharcamientos ni estrés hídrico prolongado.",
+        "Conserve limpia la parcela eliminando malezas hospederas, restos de cosechas anteriores y plantas voluntarias ('huachas').",
+        "Realice aporques oportunos y mantenga limpias y desinfectadas las herramientas antes de ingresar al cultivo."
+      ],
+      "biological_control": [],
+      "preventive_measures": [
+        "Planifique la rotación de cultivos con especies no solanáceas y utilice semilla certificada sana en cada campaña.",
+        "Si nota manchas oscuras, anillos concéntricos o lesiones húmedas en los próximos días, tome una nueva fotografía enfocada y consulte a SENASA o a un profesional agrícola."
+      ],
+      "source_refs": [
+        "https://www.senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf"
+      ]
+    }
+  ]
+}

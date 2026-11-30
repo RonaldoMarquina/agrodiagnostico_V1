@@ -27,6 +27,7 @@ Security and Operational Invariants:
 import argparse
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 import uuid
@@ -148,7 +149,13 @@ def main() -> int:
                 logger.error("Policy file not found: %s", args.policy_file)
                 return 1
             payload = json.loads(path.read_text(encoding="utf-8"))
-            if payload.get("governance", {}).get("g0_protocol_version") != "1.2.0":
+            g0_version = payload.get("governance", {}).get("g0_protocol_version")
+            if g0_version == "1.5.0-academic-local":
+                if os.environ.get("APP_ENV", "").strip().lower() != "local":
+                    raise ValueError(
+                        "CLI_IMPORT_SCOPE: 1.5.0-academic-local solo esta permitido con APP_ENV=local"
+                    )
+            elif g0_version != "1.2.0":
                 raise ValueError("CLI_IMPORT_SCOPE: solo el piloto G0 v1.2.0 puede importarse")
 
             with session_maker() as db:

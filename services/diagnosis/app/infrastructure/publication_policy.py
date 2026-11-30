@@ -129,7 +129,10 @@ def evaluate_publication(session: Session, payload: dict) -> PublicationDecision
         if not _is_finite_number(slope) or not _is_finite_number(intercept):
             return PublicationDecision(accepted=False, reason_code="LOW_CONFIDENCE")
 
-        if active_policy.payload.get("governance", {}).get("g0_protocol_version") == "1.2.0":
+        if active_policy.payload.get("governance", {}).get("g0_protocol_version") in {
+            "1.2.0",
+            "1.5.0-academic-local",
+        }:
             bounded = min(max(float(raw_score), 1e-6), 1 - 1e-6)
             z = slope * math.log(bounded / (1 - bounded)) + intercept
         else:

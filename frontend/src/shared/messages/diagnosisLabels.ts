@@ -122,3 +122,105 @@ export function isTerminalDiagnosisStatus(status: DiagnosisStatus): boolean {
     status === 'CANCELADO'
   );
 }
+
+export interface FieldObservationGuide {
+  scientificName: string;
+  urgencyLevel: 'healthy' | 'moderate' | 'high';
+  urgencyLabel: string;
+  urgencyNote: string;
+  visualChecks: string[];
+}
+
+export const FIELD_OBSERVATION_GUIDES: Partial<Record<ClassCode, FieldObservationGuide>> = {
+  POTATO_HEALTHY: {
+    scientificName: 'Solanum tuberosum',
+    urgencyLevel: 'healthy',
+    urgencyLabel: 'Sin signos visibles de tizón',
+    urgencyNote:
+      'El follaje evaluado no muestra lesiones características de tizón temprano ni tardío; mantén el monitoreo preventivo en la parcela.',
+    visualChecks: [
+      'Revisa también las hojas inferiores y el envés, donde suelen empezar los primeros síntomas.',
+      'Inspecciona plantas vecinas después de lluvias, neblina o varios días de humedad alta.',
+      'Si aparecen manchas nuevas, registra una fotografía enfocada y consulta a un técnico agrícola.',
+    ],
+  },
+  POTATO_EARLY_BLIGHT: {
+    scientificName: 'Alternaria solani',
+    urgencyLevel: 'moderate',
+    urgencyLabel: 'Seguimiento recomendado',
+    urgencyNote:
+      'Suele avanzar de forma gradual, especialmente en plantas sometidas a estrés hídrico o nutricional.',
+    visualChecks: [
+      'Manchas oscuras redondeadas con anillos concéntricos característicos (aspecto de diana).',
+      'Suele aparecer primero en las hojas inferiores o más maduras de la planta.',
+      'Puede observarse un halo amarillento alrededor de las lesiones cuando progresa.',
+    ],
+  },
+  POTATO_LATE_BLIGHT: {
+    scientificName: 'Phytophthora infestans',
+    urgencyLevel: 'high',
+    urgencyLabel: 'Prioridad alta de verificación',
+    urgencyNote:
+      'Puede propagarse rápidamente con lluvias, neblina o humedad prolongada; conviene solicitar evaluación técnica temprana.',
+    visualChecks: [
+      'Lesiones irregulares de aspecto húmedo, verde oscuro a marrón o negro, sin anillos concéntricos definidos.',
+      'Con humedad alta o neblina, revisa el envés de la hoja en busca de un borde blanquecino fino.',
+      'Puede comprometer follaje, peciolos y tallos en pocos días si persiste el clima húmedo.',
+    ],
+  },
+};
+
+export interface DescribedSourceRef {
+  label: string;
+  href: string | null;
+  host: string | null;
+}
+
+const KNOWN_SOURCE_LABELS: Array<{ match: string; label: string }> = [
+  {
+    match: 'senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf',
+    label: 'SENASA Perú — Guía de Buenas Prácticas Agrícolas para el Cultivo de Papa',
+  },
+  {
+    match: 'cipotato.org/wp-content/uploads/2014/09/003858.pdf',
+    label: 'Centro Internacional de la Papa (CIP) — Manejo Integrado del Tizón Tardío',
+  },
+];
+
+export function describeSourceRef(raw: string): DescribedSourceRef {
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        const known = KNOWN_SOURCE_LABELS.find((entry) => trimmed.includes(entry.match));
+        return {
+          label: known ? known.label : trimmed,
+          href: trimmed,
+          host: parsed.hostname.replace(/^www\./, ''),
+        };
+      }
+    } catch {
+      // Fallback to plain text if URL parsing fails
+    }
+  }
+  return { label: trimmed, href: null, host: null };
+}
+
+export function normalizeGuidanceItems(value?: string | string[] | null): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => item.trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  return [];
+}
+
+export function describeConfidenceBand(value: number): string {
+  const clamped = Math.max(0, Math.min(1, value));
+  if (clamped >= 0.8) return 'Estimación alta';
+  if (clamped >= 0.6) return 'Estimación moderada';
+  return 'Estimación preliminar';
+}

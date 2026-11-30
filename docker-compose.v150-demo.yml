@@ -1,0 +1,40 @@
+# Local academic course demo override for v1.5.0 EfficientNet-B0 (soup_b0_r13).
+# Keeps base docker-compose.yml and .env fail-closed (REAL_INFERENCE_AUTHORIZED=false)
+# and explicitly opts into the frozen local v1.5.0 bundle ONLY for local course demos.
+#
+# Usage:
+#   docker compose stop ai_inference-worker-demo
+#   docker compose -f docker-compose.yml -f docker-compose.v150-demo.yml --profile ml-real up -d --wait diagnosis diagnosis-consumer ai_inference-worker-real
+#
+# Revert back to demo worker:
+#   docker compose stop ai_inference-worker-real
+#   docker compose --profile demo up -d ai_inference-worker-demo
+
+services:
+  diagnosis:
+    environment:
+      REAL_INFERENCE_AUTHORIZED: "true"
+    volumes:
+    - type: bind
+      source: ./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13
+      target: /models/release
+      read_only: true
+      bind:
+        create_host_path: false
+
+  ai_inference-worker-real:
+    environment:
+      REAL_INFERENCE_AUTHORIZED: "true"
+      MODEL_BUNDLE_FORMAT: v150
+      MODEL_BUNDLE_PATH: /models/release/model-bundle.json
+      MODEL_BUNDLE_SHA256: 99e3f10d196a64cbd202f3df0422c1c84dd41462e95873cf419059f1b216d9f3
+      MODEL_APPROVAL_SHA256: ""
+      V150_ALLOW_HEALTHY_CLASS: "true"
+      V150_HEALTHY_MIN_CONFIDENCE: "0.85"
+    volumes: !override
+    - type: bind
+      source: ./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13
+      target: /models/release
+      read_only: true
+      bind:
+        create_host_path: false

@@ -1,0 +1,396 @@
+{
+  "cycle": "v1.5",
+  "observed_panels": {
+    "v1.5.0-exploratory-base-249": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS_ONLY",
+      "observed": true,
+      "rows": 249,
+      "manifest_sha256": "3ba135204008db404db1d98cdf85eeb9e5e8d444a2fefa096603530e90569ad1",
+      "evaluation_sha256": "dcf812f5621fd490395dacd492fa558c38b0dce488b881749f4564c0d3662035",
+      "eligible_for_training_or_validation": false,
+      "eligible_for_future_external": false,
+      "subsequent_use": {
+        "run-04": "ACADEMIC_TRAIN_ONLY_AFTER_PER_FILE_AUDIT",
+        "admission_sha256": "65d3cacc54472a3fcedb572baef3c62eba33e3c00a8e691e6129de04692163e9"
+      }
+    },
+    "v1.5.0-frozen-field-val-84": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "observed": true,
+      "rows": 84,
+      "manifest_sha256": "79c585e4600fc2cd52eb20bf6f4bd06f267ccc519b61503952bc0fab2f4cb4a3",
+      "evaluation_sha256": "ad62148b6ca171b373876b9c78b122af98508e92644526b057044536e046a335",
+      "eligible_for_training": false,
+      "eligible_for_future_external": false
+    },
+    "v1.5.0-cajamarca-inaturalist-394": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS_ONLY",
+      "observed": true,
+      "rows": 394,
+      "manifest_sha256": "77d7d66dc21171b7044d2fa46390bc46f764eea2ec5224168864dbe38f39ae3c",
+      "seal_sha256": "eb364193d6ad1e701c46a2615f241e948b9cd1ad00e4ed3e4ee0cdc5fc6d2d38",
+      "evaluation_sha256": "251d31bd408337f1c414fec6f6a9256f46b34d5d1d3dbbb19a4496f5b4481748",
+      "eligible_for_training_or_validation": false,
+      "eligible_for_future_external": false,
+      "subsequent_use": {
+        "run-05": "CAJAMARCA_DEVELOPMENT_VALIDATION_ONLY",
+        "rows": 60,
+        "selection": "30 por estrato mediante orden hash fijo, campaña completa fuera de TRAIN",
+        "iNaturalist": "EXCLUDED",
+        "run-06": "Admisión por archivo de 78 observaciones iNaturalist exclusivamente en TRAIN. Cajamarca sigue exclusivamente en desarrollo para validación y análisis."
+      }
+    },
+    "v1.5.0-external-mobile-250": {
+      "role": "ACADEMIC_EXTERNAL_OBSERVED_ONLY",
+      "observed": true,
+      "rows": 250,
+      "counts": {
+        "POTATO_EARLY_BLIGHT": 50,
+        "POTATO_LATE_BLIGHT": 50,
+        "POTATO_HEALTHY": 50,
+        "OTHER_CROP": 100
+      },
+      "bundle_sha256": "25e7f9f8bc97cbcdd34cfb7f1eb342f58277fb219fbd5cf2f3c9319949e5d797",
+      "manifest_sha256": "9cf34772b80c221fc1513c50599460422fd1b40b61f6ae53150396913dca737e",
+      "seal_sha256": "06f0da396d917285cc42fd155407ecd3feea35098ab6b50205f17d84e03c299e",
+      "attempt_sha256": "26d93b0df4c56484a41a4f757cd63d3497bce14789d55f125f7d7f200765ba6b",
+      "predictions_sha256": "1fe169a837e0a208bd203c205346af1e5cfe69cb99dcdb212ae2cf5f20efa83c",
+      "evaluation_sha256": "21bd28028544a59c7ab484f08c8ad74772dfa58750ee0c5fdf3eb9be2696f525",
+      "academic_decision": "ACADEMIC_FAIL",
+      "checks_passed": "2/8",
+      "g2_production_credit": false,
+      "eligible_for_training_or_validation": false,
+      "eligible_for_future_external": false
+    },
+    "v1.5.0-external-clean-v2-250": {
+      "role": "ACADEMIC_EXTERNAL_OBSERVED_ONLY",
+      "observed": true,
+      "rows": 250,
+      "counts": {
+        "POTATO_EARLY_BLIGHT": 50,
+        "POTATO_LATE_BLIGHT": 50,
+        "POTATO_HEALTHY": 50,
+        "OTHER_CROP": 100
+      },
+      "bundle_sha256": "eaa1f5ce049e2d55ecef98fa31eefa88fce57484012f46a64d94bb4f2d6c41c9",
+      "manifest_sha256": "e17b90949e6ba915af5ec45b1007706b4068ca77f672da975ad23536ea8d65b7",
+      "seal_sha256": "16cd38eaeb81f87e7b9ccf590ecf5cb40e1712231e2d3ef8b4eebc2a1293fc41",
+      "attempt_sha256": "02a2a564183e9c8b08badba574e5b69869cf850c9233cbfdf44d82c2fee45677",
+      "predictions_sha256": "8e7212dd7b6e2be35e256f63822e3345c78d62a8115bd71e4478c8189879f7ee",
+      "evaluation_sha256": "f0e016b78519e2d38fbe96409b0c94acd9751770b4663659e49c141c9de5b524",
+      "academic_decision": "ACADEMIC_FAIL",
+      "checks_passed": "4/8",
+      "g2_production_credit": false,
+      "eligible_for_training_or_validation": false,
+      "eligible_for_future_external": false
+    }
+  },
+  "sources": {
+    "DigiGreen/Crop_Disease_Images": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS",
+      "revision": "2b18be861bddeb525c83cf2d7e07eb7f649dfed9",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "historical_evaluation_sha256": "4029e466097082f1e19728cd07df035bccafa4a5f62361155eb9ee89a1766f51",
+      "reason": "Revisión de errores posterior a la evaluación exploratoria",
+      "training_admission": "EXPERIMENTAL_TRAIN_ONLY",
+      "training_source_manifest_sha256": "57c32f74311dbe229183579f9fc71cd01169c3958eab2453d261a409a3b4de0f"
+    },
+    "10.17632/mwbwbdzz7z.1": {
+      "role": "EXTERNAL_RESERVE_PENDING",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_WHILE_RESERVED",
+      "reason": "Pre-reserva independiente de Paikarapur. Equivalencia de etiquetas, agrupación y cobertura pendientes."
+    },
+    "10.17632/v4w72bsts5.2": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_COMPARISON_VAL_ONLY",
+      "reason": "Hojas sanas de Holeta con contexto de campo en VAL común. Grupos no verificables y vistas tardías controladas excluidas."
+    },
+    "10.57745/D6DVD5/v4": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "ACADEMIC_TRAIN_OUTSIDE_OBSERVED_PANEL",
+      "historical_evaluation_sha256": "dcf812f5621fd490395dacd492fa558c38b0dce488b881749f4564c0d3662035",
+      "reason": "Panel observado para análisis. Originales distintos autorizados por los términos CC-BY-NC para TRAIN académico no comercial, en un bloque de campo."
+    },
+    "10.17632/ptz377bwb8.1": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXPERIMENTAL_TRAIN_OUTSIDE_OBSERVED_PANEL",
+      "historical_evaluation_sha256": "dcf812f5621fd490395dacd492fa558c38b0dce488b881749f4564c0d3662035",
+      "reason": "Panel observado para análisis. Solo originales CC BY 4.0 separados del panel pueden entrar en TRAIN experimental, en un bloque de fuente."
+    },
+    "10.17632/bwh3zbpkpv.1": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXPERIMENTAL_TRAIN_OUTSIDE_OBSERVED_PANEL",
+      "historical_evaluation_sha256": "dcf812f5621fd490395dacd492fa558c38b0dce488b881749f4564c0d3662035",
+      "reason": "Panel observado para análisis. Solo originales CC BY 4.0 de CCMT Raw Data separados del panel pueden entrar en TRAIN experimental, en un bloque de fuente."
+    },
+    "10.5281/zenodo.22059910": {
+      "role": "EXTERNAL_RESERVE_PENDING_LABELS",
+      "revision": "v1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_WHILE_RESERVED",
+      "reason": "Kharagpur, CC BY 4.0, un campo y dos días. El ZIP contiene fotos pero carece de etiquetas o cajas por archivo."
+    },
+    "10.17632/rnbsw72zb5.1": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_COMPARISON_VAL_ONLY",
+      "reason": "Tomate de campo de Bangladesh CC BY 4.0. VAL común con anotaciones verificadas y un bloque de fuente."
+    },
+    "10.17632/d5b3fzpw3g.1": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_COMPARISON_VAL_ONLY",
+      "reason": "BARI Chattogram. Solo filas orig de papa sana y tardío, con vistas relacionadas excluidas o dentro de un bloque."
+    },
+    "AI-Lab-Makerere/beans": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "revision": "27aa014ce09b193e1a6f58112d4a66e0eddb69c5",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_COMPARISON_VAL_ONLY",
+      "reason": "Frijol de campo, datos MIT y bloque de fuente sin IDs de captura."
+    },
+    "bugwood:potato-foliar": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "scope": "CATALOG_SELECTION_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_COMPARISON_VAL_ONLY",
+      "reason": "Fotos de Alternaria y Phytophthora con cultivo, fuente y licencia por foto. Bloques conservadores por autor."
+    },
+    "wikimedia:alternaria-solani-img-1661": {
+      "role": "DEVELOPMENT_COMPARISON_VAL",
+      "scope": "IMAGE_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_COMPARISON_VAL_ONLY",
+      "reason": "Foto atribuida CC BY-SA 4.0 de Alternaria solani en hoja de papa."
+    },
+    "10.17632/kh8xjh2zyh.1": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_PENDING_SEPARATE_ADMISSION",
+      "archive_sha256": "bf30aec64dc4d008b4d42c3571e76b259f88b96460efbafd7ab8530a817b5433",
+      "reason": "Campaña Sapalí observada con run-03. La evaluación exploratoria incluyó 220 tardíos y 96 sanas, sin identificadores de planta.",
+      "subsequent_use": {
+        "run-05": "DEVELOPMENT_VALIDATION_ONLY"
+      }
+    },
+    "iNaturalist:2026-11-28:field-foliage": {
+      "role": "DEVELOPMENT_ERROR_ANALYSIS",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN06_DEVELOPMENT_TRAIN_ONLY_AFTER_FILE_REVIEW",
+      "reason": "78 observaciones de maíz, girasol y tomate con licencia CC BY por foto, ya evaluadas. Se excluyen también sus mismos bloques de captura y derivados.",
+      "subsequent_use": {
+        "run-06": "78 fotos CC BY en 77 bloques observador/día. Admitidas exclusivamente en TRAIN tras revisar licencias, hashes y ausencia de cruces detectados con CAL, DEC y VAL de 84."
+      }
+    },
+    "kaggle:rizwan123456789/potato-disease-leaf-datasetpld": {
+      "role": "EXTERNAL_RESERVE_PENDING_RIGHTS",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_WHILE_RESERVED",
+      "reason": "PLD Okara, candidato para temprano. Kaggle anuncia términos de base y contenidos. Falta vincular los derechos de las imágenes de esa copia con el depósito original y verificar capturas."
+    },
+    "10.5281/zenodo.10727413": {
+      "role": "EXTERNAL_RESERVE_PENDING",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "revision": "1",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_WHILE_RESERVED",
+      "reason": "Lemberge, reserva de transferencia a parches UAV de temprano. Procedencia por vuelo, parcela e imagen madre. Requiere auditoría visual y protocolo antes de evaluar.",
+      "archive_sha256": {
+        "2019": "55f2db2603c3d9f871d24d585bffe77643308ec075f1f5d7287653aa4e78e23f",
+        "2022": "d2d2e8bd1bf76e63a9c9987e3dee67d01aa841c8afaeaeaff9e9acf38ec9410c"
+      }
+    },
+    "10.5281/zenodo.18323649": {
+      "role": "DEVELOPMENT_TRAIN_VOLOS_ONLY",
+      "revision": "1.0",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN07_VOLOS_PURE_HEALTHY_ONLY",
+      "archive_md5": "301e75c055b0971c5e8a107ddd0c7bfb",
+      "archive_sha256": "7bef8a0572a22701b0b328cfe4c562b19d4de97767d47776609effa831ea006b",
+      "reason": "Auditoría completa de 149 PNG y 4.244 instancias (CC BY 4.0). Volos aporta 22 fotos 3060x4080: 17 sanas puras admitidas en TRAIN run-07 en un bloque conservador de sitio (sin EXIF/ID planta), 4 excluidas por clorosis mixta y 1 (IMG_015) excluida por etiqueta desconocida y tamaño >15 MiB. La Palma (127 fotos 3456x3456 con estrés abiótico) queda excluida de papa sana y otro cultivo."
+    },
+    "iNaturalist:2026-11-28:potato-healthy-field": {
+      "role": "DEVELOPMENT_TRAIN_ONLY",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN07_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "22 fotos CC BY de plantas enteras de Solanum tuberosum sanas en exterior/suelo (grado investigación + cribado visual), en 22 bloques observador/día admitidas solo en TRAIN run-07. 28 observaciones restantes excluidas por flores dominantes, tubérculos, estrés o follaje poco claro."
+    },
+    "iNaturalist:potato-field-Alternaria": {
+      "role": "DEVELOPMENT_TRAIN_ACADEMIC_NC",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN07_ACADEMIC_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "6 fotos CC-BY-NC de follaje de papa con Alternaria solani en campo (5 observaciones de Valonia/Gembloux con fichas detalladas de síntomas y hospedador; 5 bloques observador/día) admitidas solo para desarrollo académico local no comercial en TRAIN run-07. 8 fotos de paisaje o matas secas excluidas."
+    },
+    "iNaturalist:2026-11-28:potato-healthy-field-v2": {
+      "role": "DEVELOPMENT_TRAIN_ONLY",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN08_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "56 fotos CC BY de plantas enteras de Solanum tuberosum sanas en suelo/campo (grado investigación + cribado visual de 100 candidatas), en 56 bloques observador/día admitidas solo en TRAIN run-08."
+    },
+    "iNaturalist:2026-11-28:other-crop-field-v2": {
+      "role": "DEVELOPMENT_TRAIN_ONLY",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN08_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "21 fotos CC BY de follaje de Capsicum annuum y Solanum lycopersicum (tras cribado visual y deduplicación dHash/bloque frente a lotes previos) en bloques observador/día admitidas solo en TRAIN run-08."
+    },
+    "iNaturalist:potato-field-Phytophthora": {
+      "role": "DEVELOPMENT_TRAIN_ACADEMIC_NC",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN08_ACADEMIC_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "6 fotos CC-BY-NC de follaje de papa (Solanum tuberosum) con Phytophthora infestans en campo (incl. muestra experimental INIA Santa Rosa y Valonia), en 6 bloques observador/día admitidas solo para desarrollo académico local en TRAIN run-08. 45 observaciones en tomate o no foliares excluidas."
+    },
+    "iNaturalist:potato-field-Phytophthora-v2": {
+      "role": "DEVELOPMENT_TRAIN_ACADEMIC_NC",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN09_ACADEMIC_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "7 fotos CC-BY-NC adicionales de plantas/hojas de papa en campo con Phytophthora infestans (4 bloques observador/día) admitidas solo para desarrollo académico local en TRAIN run-09 tras cribado visual."
+    },
+    "wikimedia:phytophthora-infestans-field": {
+      "role": "DEVELOPMENT_TRAIN_ONLY",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_FILE_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN09_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "1 foto CC BY-SA 3.0 de hojas de papa con Phytophthora infestans en campo (Categoría Wikimedia Commons) admitida solo en TRAIN run-09; 21 archivos restantes (dibujos, mapas, cítricos, microscopía y frutos) excluidos."
+    },
+    "iNaturalist:2026-11-28:other-crop-hard-negatives": {
+      "role": "DEVELOPMENT_TRAIN_ACADEMIC_MIXED",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN09_ACADEMIC_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "102 fotos de follaje de otros cultivos (Phaseolus vulgaris sano y con roya Uromyces appendiculatus, tomate con Septoria lycopersici, maíz con Puccinia sorghi y Exserohilum turcicum; licencias CC BY y CC-BY-NC por archivo, 102 bloques observador/día) admitidas solo en TRAIN run-09 tras excluir microscopía, vainas y horizontes."
+    },
+    "10.5281/zenodo.17553016": {
+      "role": "ACADEMIC_EXTERNAL_OBSERVED",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "observed": true,
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_OBSERVED_EXTERNAL_PANEL",
+      "historical_evaluation_sha256": "21bd28028544a59c7ab484f08c8ad74772dfa58750ee0c5fdf3eb9be2696f525",
+      "reason": "Consumida en intento único académico v1.5.0-external-mobile-250 (50 EARLYBLT, 50 LATEBLT, 50 HEALTHY; 0 fugas SHA-256/dHash). Resultado ACADEMIC_FAIL (2/8): 0/50 falsas publicaciones en sanas, pero falla severa en discriminación temprana/tardía (2/50 temprano, 10/50 tardío, 36/48 confusión cruzada y 51/100 abstenciones). No reutilizable como EXTERNAL futuro."
+    },
+    "10.5281/zenodo.21893516": {
+      "role": "ACADEMIC_EXTERNAL_OBSERVED",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "observed": true,
+      "eligible_for_future_external": false,
+      "training_admission": "RUN12_DEVELOPMENT_TRAIN_40_SPECIMENS_AFTER_OBSERVATION",
+      "historical_evaluation_sha256": "21bd28028544a59c7ab484f08c8ad74772dfa58750ee0c5fdf3eb9be2696f525",
+      "reason": "Consumida en intento único académico v1.5.0-external-mobile-250 (100 especímenes únicos: 99/100 NO_CONCLUYENTE, 1/100 falsa publicación). Posteriormente 40 especímenes únicos (10 por subclase, CC BY 4.0) fueron admitidos exclusivamente en TRAIN run-12 con autorización del responsable. No reutilizable como EXTERNAL futuro."
+    },
+    "10.5281/zenodo.22056372": {
+      "role": "EXTERNAL_RESERVE_SECONDARY_OTHER_CROP",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_WHILE_RESERVED",
+      "reason": "SmartBerry Nigeria (2026-08-22, CC BY 4.0). Auditoría Range 206 detectó nombres WhatsApp (IMG-*-WA*) y ausencia de EXIF/ID de espécimen; reserva secundaria frente a 21893516."
+    },
+    "10.17632/sd5m3mgvvx.1": {
+      "role": "EXTERNAL_RESERVE_PENDING_AUDIT",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_WHILE_RESERVED",
+      "reason": "Solanaceae Family Leaf Disease (SFLD, CC BY 4.0). Comparte autora con BARI d5b3fzpw3g.1 y no declara tizón temprano en papa; API pública sin listado de archivos, pendiente de verificación de solapamiento y grupos."
+    },
+    "10.5281/zenodo.7938231": {
+      "role": "EXCLUDED_CONTROLLED_GREENHOUSE_POTS",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "EXCLUDED_GREENHOUSE_CALIBRATION_BACKGROUND",
+      "reason": "Potato Leaf data set (Williams et al., CC BY). Auditoría visual de muestras y CSV (110 plantas Plant_no) confirmó plántulas jóvenes en maceta sobre cartulina blanca de calibración en invernadero; no apto para EXTERNAL de campo."
+    },
+    "iNaturalist:potato-field-Alternaria-r11": {
+      "role": "DEVELOPMENT_TRAIN_ACADEMIC_MIXED",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN11_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "10 fotos de follaje de papa con Alternaria solani en campo (CC0/CC-BY/CC-BY-NC) admitidas solo en TRAIN run-11 tras cribado visual y exclusión de frutos, microscopía, tomate y otras especies."
+    },
+    "iNaturalist:potato-field-Phytophthora-r11": {
+      "role": "DEVELOPMENT_TRAIN_ACADEMIC_MIXED",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN11_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "9 fotos de follaje de papa con Phytophthora infestans en campo (CC0/CC-BY/CC-BY-NC) admitidas solo en TRAIN run-11 tras cribado visual y exclusión de frutos/tubérculos."
+    },
+    "wikimedia:alternaria-solani-field-r11": {
+      "role": "DEVELOPMENT_TRAIN_ONLY",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_FILES_AND_DERIVATIVES",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN11_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "2 fotos CC BY-SA de follaje de papa con Alternaria solani (Alternaria solani 01.JPG y Alternarioza ziemniaka ilustr.jpg) admitidas solo en TRAIN run-11; excluida IMG 1661 (en Campo 84) y tomate."
+    },
+    "github:pratikkayal/PlantDoc-Dataset": {
+      "role": "ACADEMIC_EXTERNAL_OBSERVED",
+      "revision": "master",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "observed": true,
+      "eligible_for_future_external": false,
+      "training_admission": "RUN12_AND_RUN13_DEVELOPMENT_TRAIN_CLEAN_FIELD_ONLY_AFTER_OBSERVATION",
+      "historical_evaluation_sha256": "f0e016b78519e2d38fbe96409b0c94acd9751770b4663659e49c141c9de5b524",
+      "reason": "Consumida en intento único académico v1.5.0-external-clean-v2-250 (CC-BY-4.0, resultado 4/8). Posteriormente, con autorización del responsable, sus originales limpios de campo ya cribados fueron admitidos exclusivamente en TRAIN run-12 (69 EARLY, 67 LATE, 112 OTHER_CROP) y run-13 (+62 negativos difíciles de tomate enfermo y soya). No reutilizable como EXTERNAL futuro."
+    },
+    "iNaturalist:2026-11-29:bean-hard-neg-r13": {
+      "role": "DEVELOPMENT_TRAIN_ONLY",
+      "revision": "2026-11-29",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "eligible_for_future_external": false,
+      "training_admission": "RUN13_DEVELOPMENT_TRAIN_ONLY_AFTER_VISUAL_REVIEW",
+      "reason": "2 fotos CC0/CC-BY de follaje de Phaseolus vulgaris (grado investigación + cribado visual excluyendo fotos de flores y vainas) admitidas solo en TRAIN run-13 como negativos difíciles de OTHER_CROP."
+    },
+    "iNaturalist:2026-11-28:potato-healthy-external-v2": {
+      "role": "ACADEMIC_EXTERNAL_OBSERVED",
+      "revision": "2026-11-28",
+      "scope": "SELECTED_OBSERVATIONS_AND_CAPTURE_BLOCKS",
+      "observed": true,
+      "eligible_for_future_external": false,
+      "training_admission": "RUN12_DEVELOPMENT_TRAIN_56_OBSERVERS_AFTER_OBSERVATION",
+      "historical_evaluation_sha256": "f0e016b78519e2d38fbe96409b0c94acd9751770b4663659e49c141c9de5b524",
+      "reason": "50 fotos CC0/CC-BY de Solanum tuberosum sano en exterior consumidas en v1.5.0-external-clean-v2-250 (1/50=2 % falsa publicación). Posteriormente sus 56 observadores limpios fueron admitidos exclusivamente en TRAIN run-12 con autorización del responsable. No reutilizable como EXTERNAL futuro."
+    }
+  }
+}

@@ -9,9 +9,11 @@ In accordance with ADR-0009 and Section 7 of increment 4:
 - Fails closed on missing governance, invalid calibration, or audit failure.
 """
 from datetime import datetime, timezone
+import hashlib
 import json
 import logging
 import math
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 import uuid
@@ -166,11 +168,43 @@ def import_publication_policy(
         raise ValueError(f"POLICY_VALIDATION_ERROR: {err}")
 
     evidence = None
-    if policy_data["governance"]["g0_protocol_version"] == "1.2.0":
+    g0_version = policy_data["governance"]["g0_protocol_version"]
+    if g0_version == "1.2.0":
         if release_bundle_path is None or g2_approval_path is None:
             raise ValueError("EVIDENCE_MISSING: bundle y acta G2 obligatorios para el piloto")
         evidence = verify_pilot_policy_evidence(
             policy_data, release_bundle_path, g2_approval_path)
+    elif g0_version == "1.5.0-academic-local":
+        if os.environ.get("APP_ENV", "").strip().lower() != "local":
+            raise ValueError(
+                "ACADEMIC_LOCAL_SCOPE_VIOLATION: 1.5.0-academic-local solo permitido con APP_ENV=local"
+            )
+        if release_bundle_path is None or not Path(release_bundle_path).is_file():
+            raise ValueError("EVIDENCE_MISSING: --release-bundle obligatorio para 1.5.0-academic-local")
+        allowed_codes = {"POTATO_EARLY_BLIGHT", "POTATO_LATE_BLIGHT", "POTATO_HEALTHY"}
+        for item in policy_data["approved_classes"]:
+            if item.get("class_code") not in allowed_codes or item.get("crop_code") != "POTATO":
+                raise ValueError(
+                    "ACADEMIC_LOCAL_SCOPE_VIOLATION: solo clases de papa permitidas en demo local"
+                )
+        bundle_bytes = Path(release_bundle_path).read_bytes()
+        bundle_sha = hashlib.sha256(bundle_bytes).hexdigest()
+        bundle_doc = json.loads(bundle_bytes.decode("utf-8"))
+        tm = policy_data["target_model"]
+        if (
+            bundle_sha != tm["bundle_digest"]
+            or bundle_doc.get("model_id") != tm["model_id"]
+            or bundle_doc.get("model_version") != tm["model_version"]
+            or bundle_doc.get("dataset_version") != tm["dataset_version"]
+        ):
+            raise ValueError("EVIDENCE_MISMATCH: release bundle no coincide con target_model/bundle_digest")
+        evidence = {
+            "scope": "ACADEMIC_COURSE_LOCAL_DEMO",
+            "bundle_sha256": bundle_sha,
+            "model_id": tm["model_id"],
+            "model_version": tm["model_version"],
+            "dataset_version": tm["dataset_version"],
+        }
 
     policy_id = uuid.UUID(policy_data["policy_id"])
     target_model = policy_data["target_model"]

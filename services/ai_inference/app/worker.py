@@ -88,16 +88,25 @@ def create_configured_inference_adapter() -> InferenceAdapter:
             raise RuntimeError(
                 "Real inference is not authorized for the current model cycle"
             )
+        if os.environ.get("ENABLE_SIMULATED_INFERENCE", "").lower() == "true":
+            raise RuntimeError("Real mode cannot run with simulation enabled")
         bundle_path = os.environ.get("MODEL_BUNDLE_PATH")
         bundle_sha256 = os.environ.get("MODEL_BUNDLE_SHA256")
+        bundle_format = os.environ.get("MODEL_BUNDLE_FORMAT", "pilot").lower()
+        timeout_seconds = float(os.environ.get("INFERENCE_TIMEOUT_SECONDS", "20"))
+        if bundle_format == "v150":
+            if not bundle_path or not bundle_sha256:
+                raise RuntimeError("v150 real mode requires MODEL_BUNDLE_PATH and MODEL_BUNDLE_SHA256")
+            from app.v150_runtime import BoundedV150InferenceAdapter
+            try:
+                return BoundedV150InferenceAdapter(Path(bundle_path), bundle_sha256, timeout_seconds)
+            except Exception as exc:
+                raise RuntimeError("Frozen v1.5.0 bundle failed startup validation") from exc
         approval_sha256 = os.environ.get("MODEL_APPROVAL_SHA256")
         if not bundle_path or not bundle_sha256 or not approval_sha256:
             raise RuntimeError("Real mode requires MODEL_BUNDLE_PATH, MODEL_BUNDLE_SHA256 and MODEL_APPROVAL_SHA256")
-        if os.environ.get("ENABLE_SIMULATED_INFERENCE", "").lower() == "true":
-            raise RuntimeError("Real mode cannot run with simulation enabled")
         from app.pilot_runtime import BoundedPilotInferenceAdapter
         try:
-            timeout_seconds = float(os.environ.get("INFERENCE_TIMEOUT_SECONDS", "20"))
             return BoundedPilotInferenceAdapter(
                 Path(bundle_path), bundle_sha256, approval_sha256, timeout_seconds)
         except Exception as exc:
