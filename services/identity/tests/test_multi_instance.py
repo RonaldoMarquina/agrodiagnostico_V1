@@ -4,6 +4,7 @@ These clients share a Python app. Real process/DB/proxy acceptance is in
 scripts/check_identity_integration.py; this suite never connects to DB_HOST.
 """
 import concurrent.futures
+from datetime import datetime, timezone
 import threading
 import unittest
 import uuid
@@ -67,6 +68,7 @@ class TestMultiInstance(unittest.TestCase):
         with self.TestingSessionLocal() as db:
             self.user = User(
                 email="multi_user@example.com",
+                email_verified_at=datetime.now(timezone.utc),
                 password_hash=hash_password("UserPassword123!"),
                 display_name="Multi User",
                 role="USER",
@@ -74,6 +76,7 @@ class TestMultiInstance(unittest.TestCase):
             )
             self.admin = User(
                 email="multi_admin@example.com",
+                email_verified_at=datetime.now(timezone.utc),
                 password_hash=hash_password("AdminPassword123!"),
                 display_name="Multi Admin",
                 role="ADMIN",

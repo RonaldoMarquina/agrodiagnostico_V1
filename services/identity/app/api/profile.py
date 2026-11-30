@@ -17,7 +17,13 @@ from app.api.schemas import (
     ProfilePatchRequest,
     ProfileResponse,
 )
-from app.domain.models import IdentityOutbox, PasswordRecoveryToken, RefreshSession, User
+from app.domain.models import (
+    EmailVerificationToken,
+    IdentityOutbox,
+    PasswordRecoveryToken,
+    RefreshSession,
+    User,
+)
 from app.infrastructure.security import hash_password, verify_password
 from app.persistence import get_db
 
@@ -37,6 +43,9 @@ def get_profile(
     return ProfileResponse(
         id=current_user.id,
         email=current_user.email,
+        email_verified=current_user.email_verified_at is not None,
+        auth_provider=current_user.auth_provider,
+        has_password=current_user.has_local_password,
         display_name=current_user.display_name,
         phone_number=current_user.phone_number,
         phone_verified=current_user.phone_verified_at is not None,
@@ -99,6 +108,9 @@ def patch_profile(
     return ProfileResponse(
         id=current_user.id,
         email=current_user.email,
+        email_verified=current_user.email_verified_at is not None,
+        auth_provider=current_user.auth_provider,
+        has_password=current_user.has_local_password,
         display_name=current_user.display_name,
         phone_number=current_user.phone_number,
         phone_verified=current_user.phone_verified_at is not None,
@@ -120,6 +132,15 @@ def change_password(
     correlation_id: UUID = Depends(get_correlation_id),
     db: Session = Depends(get_db),
 ):
+    if not current_user.has_local_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_REQUEST",
+                "message": "Tu cuenta inicia sesión con Google y aún no tiene contraseña local.",
+                "correlation_id": str(correlation_id),
+            },
+        )
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -181,15 +202,18 @@ def delete_profile(
     origin: str = Depends(validate_origin),
     db: Session = Depends(get_db),
 ):
-    if not verify_password(payload.current_password, current_user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "code": "INVALID_CREDENTIALS",
-                "message": "La contraseña actual no es correcta.",
-                "correlation_id": str(correlation_id),
-            },
-        )
+    if current_user.has_local_password:
+        if not payload.current_password or not verify_password(
+            payload.current_password, current_user.password_hash
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "code": "INVALID_CREDENTIALS",
+                    "message": "La contraseña actual no es correcta.",
+                    "correlation_id": str(correlation_id),
+                },
+            )
 
     # Guard: never allow deleting the last active administrator (ADR-0018 D2)
     if current_user.role == "ADMIN":
@@ -214,6 +238,8 @@ def delete_profile(
 
     # 1. Anonymize PII in-place to preserve append-only audit_logs immutability trigger
     current_user.email = f"deleted-{current_user.id}@deleted.invalid"
+    current_user.email_verified_at = None
+    current_user.google_sub = None
     current_user.display_name = "Usuario eliminado"
     current_user.phone_number = None
     current_user.phone_verified_at = None
@@ -222,7 +248,7 @@ def delete_profile(
     current_user.deleted_at = now
     current_user.updated_at = now
 
-    # 2. Revoke all active refresh sessions and unused recovery tokens
+    # 2. Revoke all active refresh sessions, unused recovery tokens and verification tokens
     db.query(RefreshSession).filter(
         RefreshSession.user_id == current_user.id,
         RefreshSession.revoked_at.is_(None),
@@ -232,6 +258,11 @@ def delete_profile(
         PasswordRecoveryToken.user_id == current_user.id,
         PasswordRecoveryToken.used_at.is_(None),
     ).update({PasswordRecoveryToken.used_at: now}, synchronize_session=False)
+
+    db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.user_id == current_user.id,
+        EmailVerificationToken.used_at.is_(None),
+    ).update({EmailVerificationToken.used_at: now}, synchronize_session=False)
 
     # 3. Record immutable audit entry without PII
     db.add(

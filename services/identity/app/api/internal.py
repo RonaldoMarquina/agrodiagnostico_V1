@@ -40,5 +40,5 @@ def get_internal_user_contact(
     return InternalUserContactResponse(
         user_id=user.id,
         email=user.email,
-        active=(user.status == "ACTIVE"),
+        active=(user.status == "ACTIVE" and user.email_verified_at is not None),
     )

@@ -4,6 +4,7 @@ export type ErrorContext =
   | 'generic'
   | 'login'
   | 'register'
+  | 'email_verification'
   | 'profile'
   | 'password_change'
   | 'account_delete'
@@ -111,7 +112,63 @@ export function resolveUserError(
     };
   }
 
+  if (normalizedCode === 'EMAIL_NOT_VERIFIED') {
+    return {
+      title: 'Verifica tu correo electrónico',
+      message:
+        'Tu cuenta aún está pendiente de verificación. Revisa tu bandeja de entrada o carpeta de spam y abre el enlace que te enviamos.',
+      actionHint: 'Si no lo recibiste, pulsa «Reenviar correo de verificación».',
+      correlationId,
+      status,
+      code: normalizedCode,
+    };
+  }
+
+  if (normalizedCode === 'INVALID_GOOGLE_TOKEN') {
+    return {
+      title: 'No se pudo validar tu cuenta de Google',
+      message:
+        'La credencial enviada por Google no es válida o venció. Intenta iniciar sesión con Google nuevamente.',
+      correlationId,
+      status,
+      code: normalizedCode,
+    };
+  }
+
+  if (normalizedCode === 'GOOGLE_AUTH_UNAVAILABLE') {
+    return {
+      title: 'Inicio con Google no disponible',
+      message:
+        'El acceso con Google no está disponible en este momento. Puedes continuar con tu correo y contraseña.',
+      correlationId,
+      status,
+      code: normalizedCode,
+    };
+  }
+
+  if (normalizedCode === 'ADMIN_LOCAL_LOGIN_REQUIRED') {
+    return {
+      title: 'Acceso de administrador con contraseña',
+      message:
+        'Las cuentas de administrador deben iniciar sesión con su correo y contraseña local.',
+      actionHint: 'Ingresa tus credenciales en el formulario de acceso.',
+      correlationId,
+      status,
+      code: normalizedCode,
+    };
+  }
+
   if (normalizedCode === 'INVALID_TOKEN') {
+    if (context === 'email_verification') {
+      return {
+        title: 'Enlace de verificación no válido',
+        message: 'El enlace de verificación es inválido, expiró o ya fue utilizado.',
+        actionHint: 'Solicita un nuevo enlace ingresando tu correo electrónico.',
+        correlationId,
+        status,
+        code: normalizedCode,
+      };
+    }
     return {
       title: 'Código o enlace no válido',
       message: 'El código de recuperación es inválido, expiró o ya fue utilizado.',

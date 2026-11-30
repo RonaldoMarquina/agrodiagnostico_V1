@@ -5,11 +5,13 @@ export function AccessibleModal({
   open,
   title,
   onClose,
+  maxWidthClassName = 'max-w-lg',
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  maxWidthClassName?: string;
   children: ReactNode;
 }) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -50,7 +52,7 @@ export function AccessibleModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="agro-card w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4"
+        className={`agro-card w-full ${maxWidthClassName} max-h-[90vh] overflow-y-auto p-6 space-y-4`}
       >
         <div className="flex items-center justify-between gap-3 border-b border-agro-border pb-3">
           <h2 className="text-lg font-semibold text-agro-ink">{title}</h2>

@@ -14,6 +14,9 @@ class TestSecurityRegressions(unittest.TestCase):
     def register_login(self):
         payload = {'email': 'regression@example.com', 'password': 'ValidPassword123!', 'display_name': 'Test'}
         registered = self.client.post('/api/v1/auth/register', json=payload)
+        verify_token = self.email_sender.sent_messages[-1]['token']
+        verified = self.client.post('/api/v1/auth/verify-email', json={'token': verify_token})
+        self.assertEqual(verified.status_code, 200)
         login = self.client.post('/api/v1/auth/login', headers={'Origin': self.allowed_origin},
                                  json={k: payload[k] for k in ('email', 'password')})
         self.assertEqual(login.status_code, 200)

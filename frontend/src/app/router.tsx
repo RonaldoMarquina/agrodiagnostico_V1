@@ -8,6 +8,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { PasswordRecoveryPage } from '../features/auth/PasswordRecoveryPage';
 import { PasswordResetPage } from '../features/auth/PasswordResetPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { HomePage } from '../features/dashboard/HomePage';
 import { DiagnosisDetailPage } from '../features/diagnoses/DiagnosisDetailPage';
 import { NewDiagnosisPage } from '../features/diagnoses/NewDiagnosisPage';
@@ -35,6 +36,7 @@ export function AppRoutes() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/registro" element={<RegisterPage />} />
+        <Route path="/verificar-correo" element={<VerifyEmailPage />} />
         <Route path="/recuperar-contrasena" element={<PasswordRecoveryPage />} />
         <Route path="/restablecer-contrasena" element={<PasswordResetPage />} />
       </Route>

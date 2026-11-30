@@ -290,6 +290,17 @@ services:
       DB_HOST: postgres
       DB_PASSWORD_FILE: /run/secrets/identity_password
       INTERNAL_SERVICE_KEYS_FILE: /run/secrets/internal_service_keys
+      EMAIL_SENDER_MODE: ${EMAIL_SENDER_MODE:-logging}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:-smtp-relay.brevo.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@agrodiagnostico.local}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-10}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     secrets:
     - identity_password
     - source: jwt_private_key
@@ -297,9 +308,11 @@ services:
     - source: jwt_public_key
       target: jwt_public_key.pem
     - internal_service_keys
+    - smtp_password
     networks:
     - persistence
     - application
+    - edge
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -498,13 +511,24 @@ services:
       INTERNAL_NOTIFICATION_KID: notification-1-key
       INTERNAL_NOTIFICATION_PRIVATE_KEY_FILE: /run/secrets/internal_notification_1_private_key
       EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-logging}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:-smtp-relay.brevo.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@agrodiagnostico.local}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-10}
     secrets:
     - notification_password
     - rabbit_notification_password
     - internal_notification_1_private_key
+    - smtp_password
     networks:
     - persistence
     - application
+    - edge
     depends_on:
       notification-migrate:
         condition: service_completed_successfully
@@ -1022,3 +1046,5 @@ secrets:
     file: ${PERSISTENCE_SECRETS_DIR:-./.local/persistence}/internal_notification_1_private_key.pem
   internal_service_keys:
     file: ${PERSISTENCE_SECRETS_DIR:-./.local/persistence}/internal_service_keys.json
+  smtp_password:
+    file: ${PERSISTENCE_SECRETS_DIR:-./.local/persistence}/smtp_password

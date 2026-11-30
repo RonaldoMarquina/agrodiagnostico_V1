@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { z } from 'zod';
+import { useOptionalAuth } from '../../app/providers/AuthProvider';
 import { createAuthApi } from '../../shared/api/endpoints/auth';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
 import {
@@ -21,6 +22,7 @@ import {
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { AlertBanner } from '../../shared/ui/AlertBanner';
 import { AuthSplitShell, type AuthHighlightItem } from './AuthSplitShell';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 const registerSchema = z
   .object({
@@ -75,6 +77,7 @@ const BENEFITS: AuthHighlightItem[] = [
 ];
 
 export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient }) {
+  const auth = useOptionalAuth();
   const api = useMemo(() => createAuthApi(client), [client]);
   const navigate = useNavigate();
 
@@ -91,6 +94,38 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [submitError, setSubmitError] = useState<ResolvedUserError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  async function handleGoogleCredential(credential: string) {
+    if (!auth) {
+      return;
+    }
+    setSubmitError(null);
+    setGoogleSubmitting(true);
+    try {
+      const profile = await auth.loginWithGoogle(credential);
+      navigate(profile.role === 'ADMIN' ? '/admin' : '/inicio', { replace: true });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setSubmitError(
+          resolveUserError(
+            {
+              status: err.status,
+              code: err.code,
+              correlationId: err.correlationId,
+              retryAfterSeconds: err.retryAfterSeconds,
+              isNetworkError: err.isNetworkError,
+            },
+            'register',
+          ),
+        );
+      } else {
+        setSubmitError(resolveUserError({ isNetworkError: true }, 'register'));
+      }
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  }
 
   const meetsMinLength = password.length >= 12 && password.length <= 128;
 
@@ -139,8 +174,9 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
         replace: true,
         state: {
           registeredNotice:
-            'Tu cuenta fue creada correctamente. Inicia sesión con tu correo y contraseña.',
+            'Tu cuenta fue creada correctamente. Revisa tu correo electrónico y abre el enlace de verificación antes de iniciar sesión.',
           registeredEmail: parsed.data.email,
+          needsEmailVerification: true,
         },
       });
     } catch (err) {
@@ -200,6 +236,15 @@ export function RegisterPage({ client = httpClient }: { client?: AgroHttpClient 
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {auth ? (
+        <GoogleSignInButton
+          client={client}
+          mode="signup"
+          busy={googleSubmitting || submitting}
+          onCredential={handleGoogleCredential}
+        />
       ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">

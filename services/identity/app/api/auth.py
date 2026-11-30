@@ -1,7 +1,8 @@
-"""Authentication API endpoints: register, login, refresh, logout, password-recovery."""
+"""Authentication API endpoints: register, verify-email, login, refresh, logout, password-recovery."""
 from app.infrastructure.audit import audit_entry
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+import logging
+from typing import Callable, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
@@ -11,16 +12,31 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_correlation_id, get_current_user, validate_csrf, validate_origin
 from app.api.schemas import (
+    AuthProvidersResponse,
+    GoogleLoginRequest,
     LoginRequest,
     MessageResponse,
     ProfileResponse,
     RecoveryConfirmRequest,
     RecoveryRequest,
     RegisterRequest,
+    ResendVerificationRequest,
     SessionResponse,
+    VerifyEmailRequest,
 )
-from app.domain.models import PasswordRecoveryToken, RefreshSession, User
-from app.infrastructure.email import get_email_sender
+from app.domain.models import (
+    EmailVerificationToken,
+    PasswordRecoveryToken,
+    RefreshSession,
+    User,
+)
+from app.infrastructure.email import get_email_sender, mask_email
+from app.infrastructure.google_auth import (
+    GoogleAuthUnavailableError,
+    InvalidGoogleTokenError,
+    get_google_client_id,
+    get_google_token_verifier,
+)
 from app.infrastructure.security import (
     generate_secure_token,
     csrf_for_refresh,
@@ -31,11 +47,26 @@ from app.infrastructure.security import (
 from app.infrastructure.tokens import get_token_manager
 from app.persistence import get_db
 
+logger = logging.getLogger("identity.auth")
+
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 REFRESH_COOKIE_NAME = "__Secure-agro_refresh"
 CSRF_COOKIE_NAME = "csrf_token"
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+EMAIL_VERIFICATION_EXPIRE_HOURS = 24
+EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = 60
+
+
+def _dispatch_email_safely(send_fn: Callable[[], bool], recipient: str, purpose: str) -> None:
+    try:
+        send_fn()
+    except Exception:
+        logger.error(
+            "Unexpected error while dispatching %s email to %s",
+            purpose,
+            mask_email(recipient),
+        )
 
 
 def ensure_utc(dt: datetime) -> datetime:
@@ -149,8 +180,13 @@ def register(
             },
         )
 
+    now = datetime.now(timezone.utc)
+    raw_verify_token = generate_secure_token(32)
+    verify_token_hash = hash_token(raw_verify_token)
+
     user = User(
         email=email_clean,
+        email_verified_at=None,
         password_hash=pw_hash,
         display_name=payload.display_name.strip(),
         phone_number=phone_clean,
@@ -161,6 +197,14 @@ def register(
     try:
         db.add(user)
         db.flush()
+        db.add(
+            EmailVerificationToken(
+                user_id=user.id,
+                token_hash=verify_token_hash,
+                created_at=now,
+                expires_at=now + timedelta(hours=EMAIL_VERIFICATION_EXPIRE_HOURS),
+            )
+        )
         db.add(audit_entry(user_id=user.id, event_type="USER_REGISTERED", correlation_id=correlation_id))
         db.commit()
     except IntegrityError:
@@ -175,15 +219,435 @@ def register(
         )
     db.refresh(user)
 
+    email_sender = get_email_sender()
+    _dispatch_email_safely(
+        lambda: email_sender.send_email_verification(
+            user.email, raw_verify_token, user.display_name
+        ),
+        user.email,
+        "verification",
+    )
+
     return ProfileResponse(
         id=user.id,
         email=user.email,
+        email_verified=user.email_verified_at is not None,
+        auth_provider=user.auth_provider,
+        has_password=user.has_local_password,
         display_name=user.display_name,
         phone_number=user.phone_number,
         phone_verified=user.phone_verified_at is not None,
         role=user.role,
         created_at=user.created_at.isoformat(),
     )
+
+
+def _issue_user_session(
+    db: Session,
+    response: Response,
+    user: User,
+    correlation_id: UUID,
+    client_ip: Optional[str],
+    user_agent: str,
+    audit_event_type: str = "LOGIN_SUCCESS",
+) -> SessionResponse:
+    import uuid as _uuid
+
+    token_mgr = get_token_manager()
+    access_token = token_mgr.create_access_token(user_id=user.id, role=user.role)
+
+    raw_refresh = generate_secure_token(32)
+    refresh_hash = hash_token(raw_refresh)
+    csrf_token = csrf_for_refresh(raw_refresh)
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+
+    session = RefreshSession(
+        user_id=user.id,
+        family_id=_uuid.uuid4(),
+        token_hash=refresh_hash,
+        expires_at=expires_at,
+        created_ip=client_ip,
+        user_agent=user_agent,
+    )
+    db.add(session)
+    db.add(
+        audit_entry(
+            correlation_id=correlation_id,
+            user_id=user.id,
+            event_type=audit_event_type,
+            ip_address=client_ip,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+
+    _set_auth_cookies(response, raw_refresh, csrf_token)
+
+    return SessionResponse(
+        access_token=access_token,
+        token_type="Bearer",
+        expires_in=900,
+        csrf_token=csrf_token,
+    )
+
+
+@router.get(
+    "/providers",
+    status_code=status.HTTP_200_OK,
+    response_model=AuthProvidersResponse,
+    operation_id="identity_auth_providers",
+)
+def get_auth_providers():
+    client_id = get_google_client_id()
+    return AuthProvidersResponse(
+        google_enabled=bool(client_id),
+        google_client_id=client_id,
+    )
+
+
+@router.post(
+    "/google",
+    status_code=status.HTTP_200_OK,
+    response_model=SessionResponse,
+    operation_id="identity_google_login",
+)
+def google_login(
+    request: Request,
+    response: Response,
+    payload: GoogleLoginRequest,
+    correlation_id: UUID = Depends(get_correlation_id),
+    origin: str = Depends(validate_origin),
+    db: Session = Depends(get_db),
+):
+    client_id = get_google_client_id()
+    if not client_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "GOOGLE_AUTH_UNAVAILABLE",
+                "message": "El inicio de sesión con Google no está disponible en este momento.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent", "")[:500]
+    verifier = get_google_token_verifier()
+
+    try:
+        claims = verifier.verify_id_token(payload.credential, client_id)
+    except GoogleAuthUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "GOOGLE_AUTH_UNAVAILABLE",
+                "message": "El inicio de sesión con Google no está disponible en este momento.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+    except InvalidGoogleTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "INVALID_GOOGLE_TOKEN",
+                "message": "No fue posible validar tu inicio de sesión con Google.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    now = datetime.now(timezone.utc)
+    user = db.query(User).filter(User.google_sub == claims.sub).first()
+
+    if user is not None:
+        if user.status != "ACTIVE":
+            db.add(
+                audit_entry(
+                    correlation_id=correlation_id,
+                    user_id=user.id,
+                    event_type="GOOGLE_LOGIN_FAILED",
+                    ip_address=client_ip,
+                    user_agent=user_agent,
+                )
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "code": "INVALID_CREDENTIALS",
+                    "message": "Credenciales inválidas.",
+                    "correlation_id": str(correlation_id),
+                },
+            )
+        return _issue_user_session(
+            db=db,
+            response=response,
+            user=user,
+            correlation_id=correlation_id,
+            client_ip=client_ip,
+            user_agent=user_agent,
+            audit_event_type="GOOGLE_LOGIN_SUCCESS",
+        )
+
+    existing_by_email = db.query(User).filter(User.email == claims.email).first()
+    if existing_by_email is not None:
+        if existing_by_email.status != "ACTIVE":
+            db.add(
+                audit_entry(
+                    correlation_id=correlation_id,
+                    user_id=existing_by_email.id,
+                    event_type="GOOGLE_LOGIN_FAILED",
+                    ip_address=client_ip,
+                    user_agent=user_agent,
+                )
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "code": "INVALID_CREDENTIALS",
+                    "message": "Credenciales inválidas.",
+                    "correlation_id": str(correlation_id),
+                },
+            )
+        if existing_by_email.role == "ADMIN":
+            db.add(
+                audit_entry(
+                    correlation_id=correlation_id,
+                    user_id=existing_by_email.id,
+                    event_type="GOOGLE_LOGIN_FAILED",
+                    ip_address=client_ip,
+                    user_agent=user_agent,
+                    details={"reason": "ADMIN_LOCAL_LOGIN_REQUIRED"},
+                )
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "ADMIN_LOCAL_LOGIN_REQUIRED",
+                    "message": "Las cuentas administrativas deben iniciar sesión con correo y contraseña.",
+                    "correlation_id": str(correlation_id),
+                },
+            )
+        if existing_by_email.google_sub is not None and existing_by_email.google_sub != claims.sub:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "ACCOUNT_UNAVAILABLE",
+                    "message": "No fue posible vincular esta cuenta con Google.",
+                    "correlation_id": str(correlation_id),
+                },
+            )
+
+        existing_by_email.google_sub = claims.sub
+        if existing_by_email.email_verified_at is None:
+            existing_by_email.email_verified_at = now
+        existing_by_email.auth_provider = (
+            "BOTH" if existing_by_email.has_local_password else "GOOGLE"
+        )
+        existing_by_email.updated_at = now
+        db.add(
+            audit_entry(
+                correlation_id=correlation_id,
+                user_id=existing_by_email.id,
+                event_type="GOOGLE_ACCOUNT_LINKED",
+                ip_address=client_ip,
+                user_agent=user_agent,
+            )
+        )
+        return _issue_user_session(
+            db=db,
+            response=response,
+            user=existing_by_email,
+            correlation_id=correlation_id,
+            client_ip=client_ip,
+            user_agent=user_agent,
+            audit_event_type="GOOGLE_LOGIN_SUCCESS",
+        )
+
+    fallback_name = claims.email.split("@", 1)[0][:100] or "Usuario"
+    display_name = (claims.name or fallback_name)[:100]
+    new_user = User(
+        email=claims.email,
+        email_verified_at=now,
+        google_sub=claims.sub,
+        auth_provider="GOOGLE",
+        password_hash="!GOOGLE_ONLY!",
+        display_name=display_name,
+        phone_number=None,
+        phone_verified_at=None,
+        role="USER",
+        status="ACTIVE",
+    )
+    try:
+        db.add(new_user)
+        db.flush()
+        db.add(
+            audit_entry(
+                correlation_id=correlation_id,
+                user_id=new_user.id,
+                event_type="USER_REGISTERED_GOOGLE",
+                ip_address=client_ip,
+                user_agent=user_agent,
+            )
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ACCOUNT_UNAVAILABLE",
+                "message": "No fue posible completar el registro con Google.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    return _issue_user_session(
+        db=db,
+        response=response,
+        user=new_user,
+        correlation_id=correlation_id,
+        client_ip=client_ip,
+        user_agent=user_agent,
+        audit_event_type="GOOGLE_LOGIN_SUCCESS",
+    )
+
+
+@router.post(
+    "/verify-email",
+    status_code=status.HTTP_200_OK,
+    response_model=MessageResponse,
+    operation_id="identity_verify_email",
+)
+def verify_email(
+    payload: VerifyEmailRequest,
+    correlation_id: UUID = Depends(get_correlation_id),
+    db: Session = Depends(get_db),
+):
+    token_h = hash_token(payload.token)
+    now = datetime.now(timezone.utc)
+
+    token_query = db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.token_hash == token_h
+    )
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        token_query = token_query.with_for_update()
+    ver_token = token_query.first()
+
+    if (
+        not ver_token
+        or ver_token.used_at is not None
+        or ensure_utc(ver_token.expires_at) <= now
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_TOKEN",
+                "message": "El enlace de verificación es inválido o ha expirado.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    user = db.query(User).filter(User.id == ver_token.user_id).first()
+    if not user or user.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_TOKEN",
+                "message": "El enlace de verificación es inválido o ha expirado.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    ver_token.used_at = now
+    db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.user_id == user.id,
+        EmailVerificationToken.used_at.is_(None),
+    ).update({EmailVerificationToken.used_at: now}, synchronize_session=False)
+
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    user.updated_at = now
+
+    db.add(
+        audit_entry(
+            correlation_id=correlation_id,
+            user_id=user.id,
+            event_type="EMAIL_VERIFIED",
+        )
+    )
+    db.commit()
+
+    return MessageResponse(
+        message="Correo electrónico verificado exitosamente. Ya puedes iniciar sesión."
+    )
+
+
+@router.post(
+    "/resend-verification",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=MessageResponse,
+    operation_id="identity_resend_verification",
+)
+def resend_verification(
+    payload: ResendVerificationRequest,
+    correlation_id: UUID = Depends(get_correlation_id),
+    db: Session = Depends(get_db),
+):
+    email_clean = payload.email.strip().lower()
+    generic_message = (
+        "Si la cuenta existe y requiere verificación, recibirá un enlace en su correo."
+    )
+
+    user = db.query(User).filter(User.email == email_clean).first()
+    if user and user.status == "ACTIVE" and user.email_verified_at is None:
+        now = datetime.now(timezone.utc)
+        latest = (
+            db.query(EmailVerificationToken)
+            .filter(EmailVerificationToken.user_id == user.id)
+            .order_by(EmailVerificationToken.created_at.desc())
+            .first()
+        )
+        cooldown_elapsed = (
+            latest is None
+            or (now - ensure_utc(latest.created_at)).total_seconds()
+            >= EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS
+        )
+        if cooldown_elapsed:
+            db.query(EmailVerificationToken).filter(
+                EmailVerificationToken.user_id == user.id,
+                EmailVerificationToken.used_at.is_(None),
+            ).update({EmailVerificationToken.used_at: now}, synchronize_session=False)
+
+            raw_token = generate_secure_token(32)
+            db.add(
+                EmailVerificationToken(
+                    user_id=user.id,
+                    token_hash=hash_token(raw_token),
+                    created_at=now,
+                    expires_at=now + timedelta(hours=EMAIL_VERIFICATION_EXPIRE_HOURS),
+                )
+            )
+            db.add(
+                audit_entry(
+                    correlation_id=correlation_id,
+                    user_id=user.id,
+                    event_type="EMAIL_VERIFICATION_RESENT",
+                )
+            )
+            db.commit()
+
+            email_sender = get_email_sender()
+            _dispatch_email_safely(
+                lambda: email_sender.send_email_verification(
+                    user.email, raw_token, user.display_name
+                ),
+                user.email,
+                "verification_resend",
+            )
+
+    return MessageResponse(message=generic_message)
 
 
 @router.post(
@@ -222,6 +686,26 @@ def login(
             detail={
                 "code": "INVALID_CREDENTIALS",
                 "message": "Credenciales inválidas.",
+                "correlation_id": str(correlation_id),
+            },
+        )
+
+    if user.email_verified_at is None:
+        db.add(
+            audit_entry(
+                correlation_id=correlation_id,
+                user_id=user.id,
+                event_type="LOGIN_UNVERIFIED_BLOCKED",
+                ip_address=client_ip,
+                user_agent=user_agent,
+            )
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "EMAIL_NOT_VERIFIED",
+                "message": "Debes verificar tu correo electrónico antes de iniciar sesión.",
                 "correlation_id": str(correlation_id),
             },
         )
@@ -535,7 +1019,11 @@ def password_recovery(
         db.commit()
 
         email_sender = get_email_sender()
-        email_sender.send_password_recovery(user.email, raw_token)
+        _dispatch_email_safely(
+            lambda: email_sender.send_password_recovery(user.email, raw_token),
+            user.email,
+            "password_recovery",
+        )
 
     return MessageResponse(message=generic_message)
 
@@ -597,15 +1085,24 @@ def confirm_password_recovery(
     # 1. Consume token
     rec_token.used_at = now
 
-    # 2. Update password
+    # 2. Update password, confirm email ownership, and upgrade GOOGLE -> BOTH
     user.password_hash = new_pw_hash
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    if user.auth_provider == "GOOGLE":
+        user.auth_provider = "BOTH"
     user.updated_at = now
 
-    # 3. Mandatory revocation of all active refresh sessions
+    # 3. Mandatory revocation of all active refresh sessions and pending verification tokens
     db.query(RefreshSession).filter(
         RefreshSession.user_id == user.id,
         RefreshSession.revoked_at.is_(None),
     ).update({RefreshSession.revoked_at: now}, synchronize_session=False)
+
+    db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.user_id == user.id,
+        EmailVerificationToken.used_at.is_(None),
+    ).update({EmailVerificationToken.used_at: now}, synchronize_session=False)
 
     # 4. Insert audit log
     db.add(audit_entry(correlation_id=correlation_id,

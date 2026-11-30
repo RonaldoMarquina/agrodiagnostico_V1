@@ -3,7 +3,7 @@ from app.infrastructure.audit import audit_entry
 import argparse
 import uuid
 import sys
-from app.domain.models import User
+from app.domain.models import User, utc_now
 from app.infrastructure.security import hash_password, validate_password_policy
 from app.persistence import get_sessionmaker
 
@@ -32,6 +32,7 @@ def create_initial_admin(email: str, password: str, display_name: str) -> int:
 
         admin = User(
             email=email_clean,
+            email_verified_at=utc_now(),
             password_hash=hash_password(password),
             display_name=display_name.strip(),
             role="ADMIN",

@@ -1,13 +1,25 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, Camera, Eye, EyeOff, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Camera,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  MailCheck,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import { z } from 'zod';
 import { sanitizeInternalNextPath } from '../../app/guards/RouteGuards';
 import { useAuth } from '../../app/providers/AuthProvider';
-import { ApiClientError } from '../../shared/api/httpClient';
+import { createAuthApi } from '../../shared/api/endpoints/auth';
+import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
 import { resolveUserError, type ResolvedUserError } from '../../shared/messages/errorCatalog';
 import { AlertBanner } from '../../shared/ui/AlertBanner';
 import { AuthSplitShell, type AuthHighlightItem } from './AuthSplitShell';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'Ingresa tu correo electrónico.').email('Ingresa un correo electrónico válido.'),
@@ -18,6 +30,7 @@ interface LoginLocationState {
   notice?: string;
   registeredNotice?: string;
   registeredEmail?: string;
+  needsEmailVerification?: boolean;
 }
 
 const LOGIN_HIGHLIGHTS: AuthHighlightItem[] = [
@@ -38,8 +51,9 @@ const LOGIN_HIGHLIGHTS: AuthHighlightItem[] = [
   },
 ];
 
-export function LoginPage() {
-  const { login, sessionNotice, clearSessionNotice } = useAuth();
+export function LoginPage({ client = httpClient }: { client?: AgroHttpClient } = {}) {
+  const { login, loginWithGoogle, sessionNotice, clearSessionNotice } = useAuth();
+  const authApi = useMemo(() => createAuthApi(client), [client]);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -50,15 +64,101 @@ export function LoginPage() {
   const [registeredNotice, setRegisteredNotice] = useState<string | null>(
     locationState?.notice ?? locationState?.registeredNotice ?? null,
   );
+  const [needsVerification, setNeedsVerification] = useState(
+    Boolean(locationState?.needsEmailVerification),
+  );
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [submitError, setSubmitError] = useState<ResolvedUserError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  async function handleGoogleCredential(credential: string) {
+    clearSessionNotice();
+    setRegisteredNotice(null);
+    setResendFeedback(null);
+    setSubmitError(null);
+    setGoogleSubmitting(true);
+    try {
+      const profile = await loginWithGoogle(credential);
+      const safeNext = sanitizeInternalNextPath(searchParams.get('next'));
+      if (safeNext) {
+        if (safeNext.startsWith('/admin') && profile.role !== 'ADMIN') {
+          navigate('/inicio', { replace: true });
+        } else {
+          navigate(safeNext, { replace: true });
+        }
+        return;
+      }
+      navigate(profile.role === 'ADMIN' ? '/admin' : '/inicio', { replace: true });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setSubmitError(
+          resolveUserError(
+            {
+              status: err.status,
+              code: err.code,
+              correlationId: err.correlationId,
+              retryAfterSeconds: err.retryAfterSeconds,
+              isNetworkError: err.isNetworkError,
+            },
+            'login',
+          ),
+        );
+      } else {
+        setSubmitError(resolveUserError({ isNetworkError: true }, 'login'));
+      }
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        email: 'Ingresa tu correo electrónico para reenviar el enlace.',
+      }));
+      return;
+    }
+    setResendingVerification(true);
+    setResendFeedback(null);
+    try {
+      const res = await authApi.resendVerification({ email: trimmed });
+      setResendFeedback(
+        res.message ||
+          'Si la cuenta existe y requiere verificación, recibirá un enlace en su correo.',
+      );
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setSubmitError(
+          resolveUserError(
+            {
+              status: err.status,
+              code: err.code,
+              correlationId: err.correlationId,
+              retryAfterSeconds: err.retryAfterSeconds,
+              isNetworkError: err.isNetworkError,
+            },
+            'email_verification',
+          ),
+        );
+      } else {
+        setSubmitError(resolveUserError({ isNetworkError: true }, 'email_verification'));
+      }
+    } finally {
+      setResendingVerification(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearSessionNotice();
     setRegisteredNotice(null);
+    setResendFeedback(null);
     setSubmitError(null);
 
     const parsed = loginSchema.safeParse({ email, password });
@@ -89,6 +189,9 @@ export function LoginPage() {
       navigate(profile.role === 'ADMIN' ? '/admin' : '/inicio', { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
+        if ((err.code ?? '').toUpperCase() === 'EMAIL_NOT_VERIFIED') {
+          setNeedsVerification(true);
+        }
         setSubmitError(
           resolveUserError(
             {
@@ -126,10 +229,61 @@ export function LoginPage() {
         <AlertBanner
           variant="error"
           title={submitError.title}
-          message={submitError.message}
+          message={
+            submitError.actionHint
+              ? `${submitError.message} ${submitError.actionHint}`
+              : submitError.message
+          }
           correlationId={submitError.correlationId}
         />
       ) : null}
+
+      {resendFeedback ? <AlertBanner variant="success" message={resendFeedback} /> : null}
+
+      {needsVerification ? (
+        <div className="rounded-2xl border border-agro-primary/25 bg-agro-primary-soft/50 p-4 space-y-2.5">
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-agro-ink">
+            <MailCheck className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
+            <p>
+              ¿No recibiste el correo de confirmación? Revisa tu carpeta de spam o solicita un nuevo
+              enlace.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleResendVerification()}
+              disabled={resendingVerification}
+              className="agro-btn-secondary rounded-full text-xs sm:text-sm px-3.5 py-2"
+            >
+              {resendingVerification ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <span>Enviando...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reenviar correo de verificación</span>
+                </>
+              )}
+            </button>
+            <Link
+              to="/verificar-correo"
+              className="text-xs font-semibold text-agro-primary-dark underline underline-offset-2 hover:text-agro-primary"
+            >
+              Ingresar código manualmente
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      <GoogleSignInButton
+        client={client}
+        mode="signin"
+        busy={googleSubmitting || submitting}
+        onCredential={handleGoogleCredential}
+      />
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-1.5">

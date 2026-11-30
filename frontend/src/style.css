@@ -257,3 +257,27 @@
     transition: none;
   }
 }
+
+@media print {
+  header,
+  footer,
+  nav,
+  aside,
+  .print-hide {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  article,
+  .print-avoid-break {
+    box-shadow: none !important;
+    border-color: #d1d5db !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

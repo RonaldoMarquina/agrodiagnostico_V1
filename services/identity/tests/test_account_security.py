@@ -59,6 +59,7 @@ class TestAccountSecurityAndDeletion(unittest.TestCase):
         try:
             u = User(
                 email=email,
+                email_verified_at=datetime.now(timezone.utc),
                 password_hash=hash_password(password),
                 display_name="Usuario Prueba",
                 phone_number=phone,

@@ -62,6 +62,7 @@ export interface AuthContextValue {
   sessionNotice: string | null;
   clearSessionNotice: () => void;
   login: (email: string, password: string) => Promise<ProfileResponse>;
+  loginWithGoogle: (credential: string) => Promise<ProfileResponse>;
   logout: () => Promise<void>;
   clearLocalSession: () => Promise<void>;
   refreshProfile: () => Promise<ProfileResponse | null>;
@@ -163,6 +164,27 @@ export function AuthProvider({
     [api, client],
   );
 
+  const loginWithGoogle = useCallback(
+    async (credential: string): Promise<ProfileResponse> => {
+      setSessionNotice(null);
+      const session = await api.loginWithGoogle({ credential });
+      client.setSessionTokens({
+        accessToken: session.access_token,
+        csrfToken: session.csrf_token,
+      });
+      try {
+        const profile = await api.getProfile();
+        setUser(profile);
+        return profile;
+      } catch (error) {
+        client.clearSessionTokens();
+        setUser(null);
+        throw error;
+      }
+    },
+    [api, client],
+  );
+
   const clearLocalSession = useCallback(async () => {
     client.clearSessionTokens();
     setUser(null);
@@ -200,6 +222,7 @@ export function AuthProvider({
       sessionNotice,
       clearSessionNotice,
       login,
+      loginWithGoogle,
       logout,
       clearLocalSession,
       refreshProfile,
@@ -210,6 +233,7 @@ export function AuthProvider({
       sessionNotice,
       clearSessionNotice,
       login,
+      loginWithGoogle,
       logout,
       clearLocalSession,
       refreshProfile,
@@ -225,4 +249,8 @@ export function useAuth(): AuthContextValue {
     throw new Error('useAuth debe utilizarse dentro de AuthProvider');
   }
   return ctx;
+}
+
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
 }

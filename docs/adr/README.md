@@ -8,3 +8,5 @@ Decisiones operativas del Incremento 5:
 - [ADR-0017 · Teléfono opcional del usuario (E.164) y preparación WhatsApp](0017-telefono-usuario-y-preparacion-whatsapp.md)
 - [ADR-0018 · Seguridad de cuenta, cierre global de sesiones y borrado completo por evento](0018-seguridad-cuenta-y-borrado-por-evento.md)
 - [ADR-0019 · AgroBot V2: Copiloto contextual, resúmenes operativos de solo lectura y dictado por voz](0019-agrobot-copiloto-contextual-y-voz.md)
+- [ADR-0020 · Verificación obligatoria de correo electrónico (A1) y entrega SMTP transaccional con Brevo](0020-verificacion-correo-y-entrega-smtp-brevo.md)
+- [ADR-0021 · Autenticación híbrida con Google (OIDC / Google Identity Services)](0021-autenticacion-hibrida-con-google-oidc.md)

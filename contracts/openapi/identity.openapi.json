@@ -208,6 +208,9 @@
                 "example": {
                   "id": "11111111-1111-4111-8111-111111111111",
                   "email": "usuario@example.test",
+                  "email_verified": false,
+                  "auth_provider": "LOCAL",
+                  "has_password": true,
                   "display_name": "Usuario de prueba",
                   "phone_number": "+51987654321",
                   "phone_verified": false,
@@ -332,11 +335,567 @@
         }
       }
     },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "operationId": "identity_verify_email",
+        "summary": "Confirmar correo electrónico con token de un solo uso",
+        "description": "Valida SHA-256(token) contra email_verification_tokens, vigencia (24 h) y uso único atómico. Marca email_verified_at y registra EMAIL_VERIFIED en audit_logs.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "../schemas/common.schema.json#/$defs/UUID"
+            },
+            "example": "11111111-1111-4111-8111-111111111111",
+            "description": "UUID de correlación."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../schemas/common.schema.json#/$defs/VerifyEmailRequest"
+              },
+              "example": {
+                "token": "tok_sintetico_verificacion_12345678"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correo electrónico verificado exitosamente.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Message"
+                },
+                "example": {
+                  "message": "Correo electrónico verificado exitosamente. Ya puedes iniciar sesión."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Token inválido, expirado o ya consumido.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "INVALID_TOKEN",
+                  "message": "El enlace de verificación es inválido o ha expirado.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas solicitudes.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "RATE_LIMITED",
+                  "message": "Demasiadas solicitudes.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          }
+        },
+        "x-status": "implemented",
+        "x-owner": "identity",
+        "x-increment": 5
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "operationId": "identity_resend_verification",
+        "summary": "Reenviar enlace de verificación sin enumerar cuentas",
+        "description": "Responde siempre 202 genérico sin revelar si la cuenta existe o si ya está verificada. Si está ACTIVE y sin verificar fuera del enfriamiento de 60 s, invalida tokens previos y despacha uno nuevo.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "../schemas/common.schema.json#/$defs/UUID"
+            },
+            "example": "11111111-1111-4111-8111-111111111111",
+            "description": "UUID de correlación."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../schemas/common.schema.json#/$defs/Recovery"
+              },
+              "example": {
+                "email": "usuario@example.test"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Solicitud aceptada sin confirmar existencia de cuenta.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/ResendVerificationAccepted"
+                },
+                "example": {
+                  "message": "Si la cuenta existe y requiere verificación, recibirá un enlace en su correo."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "Solicitud inválida.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas solicitudes.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "RATE_LIMITED",
+                  "message": "Demasiadas solicitudes.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          }
+        },
+        "x-status": "implemented",
+        "x-owner": "identity",
+        "x-increment": 5
+      }
+    },
+    "/api/v1/auth/providers": {
+      "get": {
+        "operationId": "identity_auth_providers",
+        "summary": "Consultar proveedores de autenticación habilitados en runtime",
+        "description": "Devuelve si el acceso con Google Identity Services está habilitado y su google_client_id público sin acoplarlo al empaquetado estático.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "../schemas/common.schema.json#/$defs/UUID"
+            },
+            "example": "11111111-1111-4111-8111-111111111111",
+            "description": "UUID de correlación."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proveedores de autenticación disponibles.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/AuthProviders"
+                },
+                "example": {
+                  "google_enabled": false,
+                  "google_client_id": null
+                }
+              }
+            }
+          }
+        },
+        "x-status": "implemented",
+        "x-owner": "identity",
+        "x-increment": 5
+      }
+    },
+    "/api/v1/auth/google": {
+      "post": {
+        "operationId": "identity_google_login",
+        "summary": "Registro o inicio de sesión federado con Google (ID Token OIDC)",
+        "description": "Exige Origin permitido y verifica criptográficamente el ID Token de Google (RS256/JWKS, aud, iss, exp, email_verified). Crea cuenta USER verificada o vincula cuenta USER existente; protege ADMIN y cuentas BLOCKED/DELETED.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "../schemas/common.schema.json#/$defs/UUID"
+            },
+            "example": "11111111-1111-4111-8111-111111111111",
+            "description": "UUID de correlación."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "example": "https://frontend.example.test",
+            "description": "Comparación exacta contra allowlist de configuración; ausente/no permitido 403."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../schemas/common.schema.json#/$defs/GoogleLoginRequest"
+              },
+              "example": {
+                "credential": "EJEMPLO_SINTETICO_GOOGLE_ID_TOKEN_NO_UTILIZABLE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sesión emitida tras verificación de Google.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "__Secure-agro_refresh=EJEMPLO_NO_UTILIZABLE; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax",
+                "description": "Sin Domain. Cookie de refresh rotativo estándar."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Session"
+                },
+                "example": {
+                  "access_token": "EJEMPLO_NO_VALIDO_COMO_TOKEN",
+                  "token_type": "Bearer",
+                  "expires_in": 900,
+                  "csrf_token": "EJEMPLO_SINTETICO_CSRF_NO_UTILIZABLE_0001"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "Solicitud inválida.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID Token inválido o cuenta inactiva/eliminada.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "INVALID_GOOGLE_TOKEN",
+                  "message": "No fue posible validar tu inicio de sesión con Google.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin no permitido o cuenta administrativa que requiere acceso local.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "ADMIN_LOCAL_LOGIN_REQUIRED",
+                  "message": "Las cuentas administrativas deben iniciar sesión con correo y contraseña.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de vinculación de identidad externa.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "ACCOUNT_UNAVAILABLE",
+                  "message": "No fue posible vincular esta cuenta con Google.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Acceso con Google no habilitado o temporalmente no disponible.",
+            "headers": {
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/UUID"
+                },
+                "example": "11111111-1111-4111-8111-111111111111"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, no-store"
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/common.schema.json#/$defs/Error"
+                },
+                "example": {
+                  "code": "GOOGLE_AUTH_UNAVAILABLE",
+                  "message": "El inicio de sesión con Google no está disponible en este momento.",
+                  "correlation_id": "11111111-1111-4111-8111-111111111111"
+                }
+              }
+            }
+          }
+        },
+        "x-status": "implemented",
+        "x-owner": "identity",
+        "x-increment": 5
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "identity_login",
         "summary": "Crear sesión",
-        "description": "Origin obligatorio permitido para evitar login CSRF; credenciales inválidas/bloqueo 401 genérico. Devuelve access y csrf en JSON, refresh exclusivamente cookie. Origin compara esquema, host y puerto con la allowlist; no basta el hostname.",
+        "description": "Origin obligatorio permitido para evitar login CSRF; credenciales inválidas/bloqueo/eliminación 401 genérico; cuenta ACTIVE con contraseña válida y correo sin verificar 403 EMAIL_NOT_VERIFIED. Devuelve access y csrf en JSON, refresh exclusivamente cookie. Origin compara esquema, host y puerto con la allowlist; no basta el hostname.",
         "security": [],
         "parameters": [
           {
@@ -1118,6 +1677,9 @@
                 "example": {
                   "id": "11111111-1111-4111-8111-111111111111",
                   "email": "usuario@example.test",
+                  "email_verified": false,
+                  "auth_provider": "LOCAL",
+                  "has_password": true,
                   "display_name": "Usuario de prueba",
                   "phone_number": "+51987654321",
                   "phone_verified": false,
@@ -1242,6 +1804,9 @@
                 "example": {
                   "id": "11111111-1111-4111-8111-111111111111",
                   "email": "usuario@example.test",
+                  "email_verified": false,
+                  "auth_provider": "LOCAL",
+                  "has_password": true,
                   "display_name": "Usuario de prueba",
                   "phone_number": "+51987654321",
                   "phone_verified": false,

@@ -203,16 +203,22 @@ describe('Etapa 0 — AuthProvider, guardas RBAC y Login', () => {
 
   test('login valida campos con Zod antes de contactar al backend y traduce 401 con código genérico', async () => {
     const client = new AgroHttpClient('');
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/v1/auth/providers') {
+        return new Response(JSON.stringify({ google_enabled: false, google_client_id: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
         JSON.stringify({
           code: 'INVALID_CREDENTIALS',
           message: 'Credenciales inválidas.',
           correlation_id: '55555555-5555-4555-8555-555555555555',
         }),
         { status: 401, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+      );
+    });
 
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -225,7 +231,8 @@ describe('Etapa 0 — AuthProvider, guardas RBAC y Login', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
     expect(screen.getByText('Ingresa tu correo electrónico.')).toBeVisible();
     expect(screen.getByText('Ingresa tu contraseña.')).toBeVisible();
-    expect(fetchMock).not.toHaveBeenCalled();
+    const loginCalls = fetchMock.mock.calls.filter(([url]) => String(url) === '/api/v1/auth/login');
+    expect(loginCalls).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText('Correo electrónico'), {
       target: { value: 'agricultor@agro.test' },

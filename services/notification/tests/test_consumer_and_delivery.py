@@ -1,8 +1,12 @@
 """Unit tests for DiagnosisFinished consumer, DLQ quarantine, internal client, and email delivery (Task 5.2)."""
 from datetime import datetime, timedelta, timezone
 import json
+import os
+from pathlib import Path
+import smtplib
+import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import uuid
 
 import jwt
@@ -21,8 +25,10 @@ from app.domain.models import (
     NotificationQuarantineMessage,
 )
 from app.infrastructure.email import (
+    EmailDeliveryError,
     InMemoryEmailDeliveryAdapter,
     LoggingEmailDeliveryAdapter,
+    SmtpEmailDeliveryAdapter,
     mask_email,
 )
 from app.infrastructure.internal_client import (
@@ -366,6 +372,55 @@ class TestConsumerAndDelivery(unittest.TestCase):
             "ronaldo@example.test", str(uuid.uuid4()), "COMPLETADO", str(uuid.uuid4())
         )
         self.assertEqual(CONSUMER_NAME, "notification-consumer")
+
+    def test_smtp_delivery_adapter_sends_multipart_with_public_link_and_handles_errors(self):
+        mock_smtp = MagicMock()
+        mock_smtp.__enter__.return_value = mock_smtp
+        diag_id = str(uuid.uuid4())
+        corr_id = str(uuid.uuid4())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            secret_file = Path(tmp) / "smtp_password"
+            secret_file.write_text("xsmtpsib-notif-secret\n", encoding="utf-8")
+            env = {
+                "SMTP_HOST": "smtp-relay.brevo.com",
+                "SMTP_PORT": "587",
+                "SMTP_FROM": "AgroDiagnostico <no-reply@agro.example.pe>",
+                "SMTP_USER": "user@smtp-brevo.com",
+                "SMTP_PASSWORD_FILE": str(secret_file),
+                "SMTP_USE_TLS": "true",
+                "PUBLIC_APP_URL": "https://agro.example.pe/",
+            }
+            with patch.dict(os.environ, env, clear=False):
+                adapter = SmtpEmailDeliveryAdapter.from_environment()
+
+        with patch("app.infrastructure.email.smtplib.SMTP", return_value=mock_smtp):
+            adapter.send_diagnosis_finished(
+                "agricultor@example.pe", diag_id, "COMPLETADO", corr_id
+            )
+
+        mock_smtp.starttls.assert_called_once()
+        mock_smtp.login.assert_called_once_with("user@smtp-brevo.com", "xsmtpsib-notif-secret")
+        sent_msg = mock_smtp.send_message.call_args.args[0]
+        self.assertEqual(sent_msg["X-Correlation-ID"], corr_id)
+        plain_body = sent_msg.get_body(preferencelist=("plain",)).get_content()
+        html_body = sent_msg.get_body(preferencelist=("html",)).get_content()
+        expected_link = f"https://agro.example.pe/diagnosticos/{diag_id}"
+        self.assertIn(expected_link, plain_body)
+        self.assertIn(expected_link, html_body)
+
+        with patch(
+            "app.infrastructure.email.smtplib.SMTP",
+            side_effect=smtplib.SMTPAuthenticationError(535, b"bad auth"),
+        ):
+            with self.assertRaises(EmailDeliveryError) as ctx:
+                adapter.send_diagnosis_finished("a@b.pe", diag_id, "COMPLETADO", corr_id)
+            self.assertEqual(ctx.exception.error_code, "SMTP_AUTH_FAILED")
+
+        with patch("app.infrastructure.email.smtplib.SMTP", side_effect=OSError("timeout")):
+            with self.assertRaises(EmailDeliveryError) as ctx:
+                adapter.send_diagnosis_finished("a@b.pe", diag_id, "COMPLETADO", corr_id)
+            self.assertEqual(ctx.exception.error_code, "SMTP_UNAVAILABLE")
 
 
 if __name__ == "__main__":

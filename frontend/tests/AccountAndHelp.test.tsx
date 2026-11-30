@@ -276,6 +276,68 @@ describe('Etapa 2 (3.3) — Mi cuenta (/cuenta)', () => {
     });
     expect(client.getSessionTokens()).toBeNull();
   });
+
+  test('cuenta creada solo con Google muestra tarjeta informativa y elimina cuenta sin pedir contraseña actual', async () => {
+    const client = new AgroHttpClient('');
+    client.setSessionTokens({ accessToken: 'tok-google', csrfToken: 'csrf-google' });
+    const googleProfile: ProfileResponse = {
+      ...FARMER,
+      auth_provider: 'GOOGLE',
+      has_password: false,
+    };
+    let sentDeleteBody: Record<string, unknown> | null = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/v1/profile') {
+        return new Response(JSON.stringify(googleProfile), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/v1/profile/delete' && init?.method === 'POST') {
+        sentDeleteBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/cuenta']}>
+        <AuthProvider client={client} initialUser={googleProfile}>
+          <Routes>
+            <Route path="/cuenta" element={<AccountPage client={client} />} />
+            <Route path="/login" element={<LoginPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Seguridad/i }));
+    expect(screen.getByText('Acceso con Google')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Crear contraseña local opcional/i })).toHaveAttribute(
+      'href',
+      '/recuperar-contrasena',
+    );
+    expect(screen.queryByLabelText('Contraseña actual')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Eliminar mi cuenta/i }));
+    expect(document.getElementById('delete-account-password')).toBeNull();
+
+    const confirmBtn = screen.getByRole('button', { name: /Confirmar eliminación/i });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(document.getElementById('delete-account-confirmation') as HTMLInputElement, {
+      target: { value: 'ELIMINAR' },
+    });
+    expect(confirmBtn).toBeEnabled();
+
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+    });
+    expect(sentDeleteBody).toEqual({ confirmation: 'ELIMINAR' });
+  });
 });
 
 describe('Etapa 2 (3.3) — Ayuda (/ayuda)', () => {

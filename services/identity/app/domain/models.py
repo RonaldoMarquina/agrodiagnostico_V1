@@ -30,6 +30,9 @@ class User(Base):
 
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, nullable=False, index=True)
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    google_sub = Column(String(255), nullable=True)
+    auth_provider = Column(String(20), nullable=False, default="LOCAL")
     password_hash = Column(String(255), nullable=False)
     display_name = Column(String(100), nullable=False)
     phone_number = Column(String(20), nullable=True)
@@ -48,7 +51,18 @@ class User(Base):
             postgresql_where=text("phone_number IS NOT NULL"),
             sqlite_where=text("phone_number IS NOT NULL"),
         ),
+        Index(
+            "uq_users_google_sub_not_null",
+            "google_sub",
+            unique=True,
+            postgresql_where=text("google_sub IS NOT NULL"),
+            sqlite_where=text("google_sub IS NOT NULL"),
+        ),
     )
+
+    @property
+    def has_local_password(self) -> bool:
+        return bool(self.password_hash) and not self.password_hash.startswith("!")
 
     refresh_sessions = relationship(
         "RefreshSession",
@@ -58,6 +72,12 @@ class User(Base):
     )
     recovery_tokens = relationship(
         "PasswordRecoveryToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    verification_tokens = relationship(
+        "EmailVerificationToken",
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -117,6 +137,29 @@ class PasswordRecoveryToken(Base):
         Index("ix_recovery_tokens_user_id", "user_id"),
         Index("ix_recovery_tokens_token_hash", "token_hash", unique=True),
         Index("ix_recovery_tokens_expires_at", "expires_at"),
+    )
+
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    token_hash = Column(String(64), unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User", back_populates="verification_tokens")
+
+    __table_args__ = (
+        Index("ix_email_verification_tokens_user_id", "user_id"),
+        Index("ix_email_verification_tokens_token_hash", "token_hash", unique=True),
+        Index("ix_email_verification_tokens_expires_at", "expires_at"),
     )
 
 

@@ -377,4 +377,116 @@ describe('Etapa 1 (2.4) — Detalle de diagnóstico (/diagnosticos/:id)', () => 
       expect(screen.getByRole('heading', { name: 'Vista de historial' })).toBeVisible();
     });
   });
+
+  test('renderiza listas de recomendación sin concatenar, oculta manejo biológico vacío y enlaza fuentes SENASA/CIP', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:v2-img');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const client = new AgroHttpClient('');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === `/api/v1/diagnoses/${DIAG_ID}`) {
+        return new Response(
+          JSON.stringify({
+            id: DIAG_ID,
+            status: 'COMPLETADO',
+            created_at: '2026-11-29T14:00:00Z',
+            updated_at: '2026-11-29T14:00:05Z',
+            result: {
+              crop_code: 'POTATO',
+              class_code: 'POTATO_LATE_BLIGHT',
+              raw_score: 0.94,
+              estimated_confidence: 0.94,
+              model: {
+                model_id: 'agrodiagnostico-effnetb0-r13-cpu',
+                model_version: '1.5.0-dev.13',
+                dataset_version: '1.5.0-run13',
+              },
+              recommendation: {
+                catalog_version: '2',
+                recommendation_id: 'dddd4444-4444-4444-8444-444444444444',
+                text: 'Orientación visual de apoyo ante sospecha de tizón tardío.',
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === `/api/v1/diagnoses/${DIAG_ID}/image`) {
+        return new Response(new Blob(['jpeg-bytes'], { type: 'image/jpeg' }), { status: 200 });
+      }
+      if (url === '/api/v1/problems/POTATO_LATE_BLIGHT/recommendations') {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'dddd4444-4444-4444-8444-444444444444',
+                problem_code: 'POTATO_LATE_BLIGHT',
+                version: 2,
+                title: 'Orientación integral ante posible tizón tardío de papa',
+                summary: 'Orientación visual de apoyo ante sospecha de tizón tardío.',
+                cultural_practices: [
+                  'Primera práctica cultural diferenciada.',
+                  'Segunda práctica cultural sobre aporque alto.',
+                ],
+                biological_control: [],
+                preventive_measures: ['Solicite consulta técnica temprana.'],
+                source_refs: [
+                  'https://www.senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf',
+                  'https://cipotato.org/wp-content/uploads/2014/09/003858.pdf',
+                ],
+                review_reference: 'ACADEMIC-CATALOG-GUIDANCE-2026-11-29-V2',
+                reviewed_by: 'Responsable del proyecto AgroDiagnostico V1',
+                reviewed_at: '2026-11-29T14:45:00Z',
+                active: true,
+                created_at: '2026-11-29T14:45:00Z',
+                updated_at: '2026-11-29T14:45:00Z',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    renderDetail(client, 5000);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Tizón tardío en papa' })).toBeVisible();
+    });
+    expect(screen.getByText('Prioridad alta de verificación')).toBeVisible();
+    expect(screen.getByText('Phytophthora infestans')).toBeVisible();
+
+    await waitFor(() => {
+      expect(screen.getByText('Primera práctica cultural diferenciada.')).toBeVisible();
+    });
+    expect(screen.getByText('Segunda práctica cultural sobre aporque alto.')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /Manejo biológico/i })).not.toBeInTheDocument();
+
+    const senasaLink = screen.getByRole('link', {
+      name: /SENASA Perú — Guía de Buenas Prácticas Agrícolas para el Cultivo de Papa/i,
+    });
+    expect(senasaLink).toHaveAttribute(
+      'href',
+      'https://www.senasa.gob.pe/senasa/descargasarchivos/2020/07/Guia-BPA-PAPA.pdf',
+    );
+    expect(senasaLink).toHaveAttribute('target', '_blank');
+    expect(senasaLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    expect(screen.getByRole('link', { name: /Analizar otra foto/i })).toHaveAttribute(
+      'href',
+      '/diagnosticos/nuevo',
+    );
+    expect(screen.getByRole('button', { name: /Imprimir \/ Guardar PDF/i })).toBeVisible();
+
+    // Visor ampliado (Lightbox) de la fotografía al hacer clic
+    const zoomBtn = screen.getByRole('button', { name: /Ampliar fotografía del diagnóstico/i });
+    fireEvent.click(zoomBtn);
+    const zoomDialog = screen.getByRole('dialog', { name: /Fotografía del diagnóstico/i });
+    expect(zoomDialog).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar ventana' }));
+    expect(screen.queryByRole('dialog', { name: /Fotografía del diagnóstico/i })).not.toBeInTheDocument();
+  });
 });

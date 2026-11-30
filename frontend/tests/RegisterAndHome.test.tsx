@@ -26,7 +26,15 @@ const FARMER_PROFILE: ProfileResponse = {
 describe('Etapa 1 (2.1) — Registro (/registro)', () => {
   test('valida campos y consentimiento con Zod sin contactar al servidor', () => {
     const client = new AgroHttpClient('');
-    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/v1/auth/providers') {
+        return new Response(JSON.stringify({ google_enabled: false, google_client_id: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
 
     render(
       <MemoryRouter initialEntries={['/registro']}>
@@ -42,12 +50,21 @@ describe('Etapa 1 (2.1) — Registro (/registro)', () => {
     expect(screen.getByText('Ingresa tu correo electrónico.')).toBeVisible();
     expect(screen.getByText('La contraseña debe tener al menos 12 caracteres.')).toBeVisible();
     expect(screen.getByText(/Debes aceptar el aviso de privacidad/i)).toBeVisible();
-    expect(fetchMock).not.toHaveBeenCalled();
+    const registerCalls = fetchMock.mock.calls.filter(
+      ([url]) => String(url) === '/api/v1/auth/register',
+    );
+    expect(registerCalls).toHaveLength(0);
   });
 
   test('registra cuenta nueva con payload exacto y redirige a /login con aviso de éxito', async () => {
     const client = new AgroHttpClient('');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input) === '/api/v1/auth/providers') {
+        return new Response(JSON.stringify({ google_enabled: false, google_client_id: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       expect(String(input)).toBe('/api/v1/auth/register');
       expect(init?.method).toBe('POST');
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -95,21 +112,30 @@ describe('Etapa 1 (2.1) — Registro (/registro)', () => {
     expect((screen.getByLabelText('Correo electrónico') as HTMLInputElement).value).toBe(
       'maria@agro.test',
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const registerCalls = fetchMock.mock.calls.filter(
+      ([url]) => String(url) === '/api/v1/auth/register',
+    );
+    expect(registerCalls).toHaveLength(1);
   });
 
   test('maneja explícitamente 409 ACCOUNT_UNAVAILABLE con enlace directo a /login', async () => {
     const client = new AgroHttpClient('');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/v1/auth/providers') {
+        return new Response(JSON.stringify({ google_enabled: false, google_client_id: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
         JSON.stringify({
           code: 'ACCOUNT_UNAVAILABLE',
           message: 'No se pudo registrar la cuenta.',
           correlation_id: '77777777-7777-4777-8777-777777777777',
         }),
         { status: 409, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+      );
+    });
 
     render(
       <MemoryRouter initialEntries={['/registro']}>

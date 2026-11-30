@@ -85,6 +85,20 @@
         "email": {
           "$ref": "#/$defs/Email"
         },
+        "email_verified": {
+          "type": "boolean"
+        },
+        "auth_provider": {
+          "type": "string",
+          "enum": [
+            "LOCAL",
+            "GOOGLE",
+            "BOTH"
+          ]
+        },
+        "has_password": {
+          "type": "boolean"
+        },
         "display_name": {
           "type": "string",
           "minLength": 1,
@@ -117,6 +131,9 @@
       "required": [
         "id",
         "email",
+        "email_verified",
+        "auth_provider",
+        "has_password",
         "display_name",
         "phone_number",
         "phone_verified",
@@ -223,6 +240,33 @@
       ],
       "additionalProperties": false
     },
+    "VerifyEmailRequest": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "ResendVerificationAccepted": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "const": "Si la cuenta existe y requiere verificación, recibirá un enlace en su correo."
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
+    },
     "PasswordChange": {
       "type": "object",
       "properties": {
@@ -243,18 +287,64 @@
       "type": "object",
       "properties": {
         "current_password": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "writeOnly": true
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "writeOnly": true
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "confirmation": {
           "const": "ELIMINAR"
         }
       },
       "required": [
-        "current_password",
         "confirmation"
+      ],
+      "additionalProperties": false
+    },
+    "AuthProviders": {
+      "type": "object",
+      "properties": {
+        "google_enabled": {
+          "type": "boolean"
+        },
+        "google_client_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "google_enabled",
+        "google_client_id"
+      ],
+      "additionalProperties": false
+    },
+    "GoogleLoginRequest": {
+      "type": "object",
+      "properties": {
+        "credential": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4096,
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "credential"
       ],
       "additionalProperties": false
     },

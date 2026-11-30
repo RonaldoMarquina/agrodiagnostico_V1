@@ -42,6 +42,9 @@ class ProfileResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
     email: str
+    email_verified: bool = False
+    auth_provider: Literal["LOCAL", "GOOGLE", "BOTH"] = "LOCAL"
+    has_password: bool = True
     display_name: str
     phone_number: Optional[str] = None
     phone_verified: bool = False
@@ -85,8 +88,19 @@ class PasswordChangeRequest(BaseModel):
 
 class AccountDeleteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    current_password: str = Field(..., min_length=1, max_length=128)
+    current_password: Optional[str] = Field(default=None, min_length=1, max_length=128)
     confirmation: Literal["ELIMINAR"]
+
+
+class AuthProvidersResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    google_enabled: bool
+    google_client_id: Optional[str] = None
+
+
+class GoogleLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    credential: str = Field(..., min_length=10, max_length=4096)
 
 
 class RecoveryRequest(BaseModel):
@@ -98,6 +112,16 @@ class RecoveryConfirmRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str = Field(..., min_length=1, max_length=255)
     new_password: str = Field(..., min_length=12, max_length=128)
+
+
+class VerifyEmailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., min_length=1, max_length=256)
+
+
+class ResendVerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(..., max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class MessageResponse(BaseModel):

@@ -26,7 +26,7 @@ class Contracts(unittest.TestCase):
 
     def test_package_and_all_embedded_examples(self):
         report = v.validate_package(CONTRACTS)
-        self.assertEqual(report['operations'], 59)
+        self.assertEqual(report['operations'], 63)
         self.assertEqual(report['extension_openapi'], 1)
         self.assertEqual(report['extension_operations'], 3)
         self.assertGreater(report['embedded_examples'], 100)

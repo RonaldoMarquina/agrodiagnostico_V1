@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
@@ -359,16 +359,18 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
 
   async function handleDeleteAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!deletePassword || deleteConfirmation !== 'ELIMINAR' || deleteBusy) {
+    const requiresPassword = (profile ?? user)?.has_password !== false;
+    if ((requiresPassword && !deletePassword) || deleteConfirmation !== 'ELIMINAR' || deleteBusy) {
       return;
     }
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      await authApi.deleteAccount({
-        current_password: deletePassword,
-        confirmation: 'ELIMINAR',
-      });
+      await authApi.deleteAccount(
+        requiresPassword
+          ? { current_password: deletePassword, confirmation: 'ELIMINAR' }
+          : { confirmation: 'ELIMINAR' },
+      );
       setDeleteModalOpen(false);
       setDeletePassword('');
       setDeleteConfirmation('');
@@ -432,6 +434,13 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
   }
 
   const shownProfile = profile ?? user;
+  const hasLocalPassword = shownProfile?.has_password !== false;
+  const authProviderLabel =
+    shownProfile?.auth_provider === 'GOOGLE'
+      ? 'Google'
+      : shownProfile?.auth_provider === 'BOTH'
+        ? 'Google y contraseña local'
+        : 'Correo y contraseña';
   const meetsNewLength = newPassword.length >= 12 && newPassword.length <= 128;
 
   return (
@@ -558,6 +567,13 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                     <dd className="font-semibold text-agro-primary-dark">
                       {shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Usuario agricultor'}
                     </dd>
+                  </div>
+                  <div className="py-3.5 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
+                      <Lock className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                      <span>Método de acceso</span>
+                    </dt>
+                    <dd className="font-medium text-agro-ink text-right">{authProviderLabel}</dd>
                   </div>
                   <div className="py-3.5 flex items-center justify-between gap-3">
                     <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
@@ -702,24 +718,26 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
           className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
         >
           <article className="lg:col-span-7 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
-            <div className="space-y-1">
-              <h2 className="text-base font-bold text-agro-ink">Cambiar contraseña</h2>
-              <p className="text-sm text-agro-muted">
-                Al actualizar tu contraseña se cerrarán todas las sesiones activas, incluida la de
-                este dispositivo, y te pediremos iniciar sesión nuevamente.
-              </p>
-            </div>
+            {hasLocalPassword ? (
+              <>
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-agro-ink">Cambiar contraseña</h2>
+                  <p className="text-sm text-agro-muted">
+                    Al actualizar tu contraseña se cerrarán todas las sesiones activas, incluida la de
+                    este dispositivo, y te pediremos iniciar sesión nuevamente.
+                  </p>
+                </div>
 
-            {passwordError ? (
-              <AlertBanner
-                variant="error"
-                title={passwordError.title}
-                message={passwordError.message}
-                correlationId={passwordError.correlationId}
-              />
-            ) : null}
+                {passwordError ? (
+                  <AlertBanner
+                    variant="error"
+                    title={passwordError.title}
+                    message={passwordError.message}
+                    correlationId={passwordError.correlationId}
+                  />
+                ) : null}
 
-            <form onSubmit={handleChangePassword} noValidate className="space-y-4">
+                <form onSubmit={handleChangePassword} noValidate className="space-y-4">
               <div className="space-y-1.5">
                 <label
                   htmlFor="security-current-password"
@@ -858,7 +876,33 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                   </>
                 )}
               </button>
-            </form>
+                </form>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-agro-ink">Acceso con Google</h2>
+                  <p className="text-sm text-agro-muted">
+                    Tu cuenta inicia sesión mediante Google y aún no tiene una contraseña local
+                    configurada.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-agro-primary/20 bg-agro-primary-soft/40 p-4 text-sm text-agro-ink space-y-2">
+                  <p>
+                    Si deseas acceder también con correo y contraseña sin perder tu vínculo con
+                    Google, puedes crear una contraseña local usando el flujo de recuperación de
+                    cuenta.
+                  </p>
+                  <Link
+                    to="/recuperar-contrasena"
+                    className="inline-flex items-center gap-2 font-semibold text-agro-primary-dark underline underline-offset-2 hover:text-agro-primary"
+                  >
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                    <span>Crear contraseña local opcional</span>
+                  </Link>
+                </div>
+              </div>
+            )}
           </article>
 
           <div className="lg:col-span-5 space-y-5">
@@ -1130,20 +1174,28 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
             />
           ) : null}
 
-          <div className="space-y-1.5">
-            <label htmlFor="delete-account-password" className="block text-sm font-semibold">
-              Contraseña actual
-            </label>
-            <input
-              id="delete-account-password"
-              type="password"
-              autoComplete="current-password"
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
-              className="agro-input"
-              required
-            />
-          </div>
+          {hasLocalPassword ? (
+            <div className="space-y-1.5">
+              <label htmlFor="delete-account-password" className="block text-sm font-semibold">
+                Contraseña actual
+              </label>
+              <input
+                id="delete-account-password"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                className="agro-input"
+                required
+              />
+            </div>
+          ) : (
+            <p className="rounded-xl bg-agro-bg border border-agro-border px-3.5 py-2.5 text-xs text-agro-muted">
+              Tu cuenta inicia sesión con Google (sin contraseña local). Escribe{' '}
+              <span className="font-mono font-semibold text-agro-error">ELIMINAR</span> para
+              confirmar el borrado permanente.
+            </p>
+          )}
 
           <div className="space-y-1.5">
             <label htmlFor="delete-account-confirmation" className="block text-sm font-semibold">
@@ -1164,7 +1216,11 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
           <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
             <button
               type="submit"
-              disabled={deleteBusy || !deletePassword || deleteConfirmation !== 'ELIMINAR'}
+              disabled={
+                deleteBusy ||
+                (hasLocalPassword && !deletePassword) ||
+                deleteConfirmation !== 'ELIMINAR'
+              }
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-agro-error hover:bg-red-700 text-white font-semibold inline-flex items-center justify-center gap-2 transition-colors flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {deleteBusy ? (

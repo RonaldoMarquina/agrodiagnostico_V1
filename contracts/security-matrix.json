@@ -60,7 +60,40 @@
     "security": [],
     "negative_statuses": [],
     "runtime_verified": false,
-    "rule": "Sin bearer; rate limit. Login exige Origin permitido."
+    "rule": "Sin bearer; rate limit. Emite token SHA-256 de verificación de correo (24 h)."
+  },
+  {
+    "operation_id": "identity_verify_email",
+    "security": [],
+    "negative_statuses": [
+      400
+    ],
+    "runtime_verified": false,
+    "rule": "Sin bearer; valida hash SHA-256 de token de verificación de un solo uso."
+  },
+  {
+    "operation_id": "identity_resend_verification",
+    "security": [],
+    "negative_statuses": [],
+    "runtime_verified": false,
+    "rule": "Sin bearer; 202 genérico sin enumeración de cuentas y enfriamiento de 60 s."
+  },
+  {
+    "operation_id": "identity_auth_providers",
+    "security": [],
+    "negative_statuses": [],
+    "runtime_verified": false,
+    "rule": "Público de solo lectura; devuelve únicamente estado booleano y google_client_id público."
+  },
+  {
+    "operation_id": "identity_google_login",
+    "security": [],
+    "negative_statuses": [
+      401,
+      403
+    ],
+    "runtime_verified": false,
+    "rule": "Sin bearer; exige Origin permitido y verifica criptográficamente ID Token RS256 de Google."
   },
   {
     "operation_id": "identity_login",

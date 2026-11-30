@@ -83,6 +83,42 @@
   {
     "service": "identity",
     "method": "POST",
+    "path": "/api/v1/auth/verify-email",
+    "operation_id": "identity_verify_email",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "public"
+  },
+  {
+    "service": "identity",
+    "method": "POST",
+    "path": "/api/v1/auth/resend-verification",
+    "operation_id": "identity_resend_verification",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "public"
+  },
+  {
+    "service": "identity",
+    "method": "GET",
+    "path": "/api/v1/auth/providers",
+    "operation_id": "identity_auth_providers",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "public"
+  },
+  {
+    "service": "identity",
+    "method": "POST",
+    "path": "/api/v1/auth/google",
+    "operation_id": "identity_google_login",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "public"
+  },
+  {
+    "service": "identity",
+    "method": "POST",
     "path": "/api/v1/auth/login",
     "operation_id": "identity_login",
     "status": "implemented",

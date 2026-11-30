@@ -22,6 +22,7 @@ export type {
 
 export type UserRole = 'USER' | 'ADMIN';
 export type UserStatus = 'ACTIVE' | 'BLOCKED' | 'DELETED';
+export type AuthProviderKind = 'LOCAL' | 'GOOGLE' | 'BOTH';
 
 export interface ErrorFieldDetail {
   field: string;
@@ -45,11 +46,23 @@ export interface SessionResponse {
 export interface ProfileResponse {
   id: string;
   email: string;
+  email_verified?: boolean;
+  auth_provider?: AuthProviderKind;
+  has_password?: boolean;
   display_name: string;
   phone_number?: string | null;
   phone_verified?: boolean;
   role: UserRole;
   created_at: string;
+}
+
+export interface AuthProvidersResponse {
+  google_enabled: boolean;
+  google_client_id: string | null;
+}
+
+export interface GoogleLoginPayload {
+  credential: string;
 }
 
 export interface MessageResponse {
@@ -79,11 +92,19 @@ export interface PasswordChangePayload {
 }
 
 export interface AccountDeletePayload {
-  current_password: string;
+  current_password?: string | null;
   confirmation: 'ELIMINAR';
 }
 
 export interface PasswordRecoveryPayload {
+  email: string;
+}
+
+export interface VerifyEmailPayload {
+  token: string;
+}
+
+export interface ResendVerificationPayload {
   email: string;
 }
 

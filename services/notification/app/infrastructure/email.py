@@ -1,10 +1,12 @@
 """Decoupled email delivery adapters for Notification service (ADR-0014)."""
 from email.message import EmailMessage
+import html
 import logging
 import os
 from pathlib import Path
 import smtplib
 from typing import List, Optional, Protocol
+from urllib.parse import quote
 
 logger = logging.getLogger("notification.email")
 
@@ -85,13 +87,20 @@ class LoggingEmailDeliveryAdapter:
 
 
 class SmtpEmailDeliveryAdapter:
-    """Configurable SMTP delivery adapter for production deployments."""
+    """Configurable SMTP delivery adapter for production deployments (Brevo-compatible)."""
+
+    STATUS_LABELS = {
+        "COMPLETADO": "Completado",
+        "NO_CONCLUYENTE": "No concluyente",
+        "FALLIDO": "Fallido",
+    }
 
     def __init__(
         self,
         host: str,
         port: int,
         sender: str,
+        public_app_url: str = "http://localhost:8080",
         username: Optional[str] = None,
         password: Optional[str] = None,
         use_tls: bool = True,
@@ -100,6 +109,7 @@ class SmtpEmailDeliveryAdapter:
         self.host = host
         self.port = port
         self.sender = sender
+        self.public_app_url = public_app_url
         self.username = username
         self.password = password
         self.use_tls = use_tls
@@ -110,17 +120,20 @@ class SmtpEmailDeliveryAdapter:
         host = os.environ.get("SMTP_HOST", "").strip()
         port = int(os.environ.get("SMTP_PORT", "587"))
         sender = os.environ.get("SMTP_FROM", "no-reply@agrodiagnostico.local").strip()
-        username = os.environ.get("SMTP_USER")
-        password = os.environ.get("SMTP_PASSWORD")
+        public_app_url = os.environ.get("PUBLIC_APP_URL", "http://localhost:8080").strip()
+        username = os.environ.get("SMTP_USER") or None
+        password = os.environ.get("SMTP_PASSWORD") or None
         pw_file = os.environ.get("SMTP_PASSWORD_FILE")
         if not password and pw_file and Path(pw_file).is_file():
-            password = Path(pw_file).read_text().strip()
-        use_tls = os.environ.get("SMTP_USE_TLS", "true").lower() == "true"
+            file_secret = Path(pw_file).read_text(encoding="utf-8").strip()
+            password = file_secret or None
+        use_tls = os.environ.get("SMTP_USE_TLS", "true").strip().lower() == "true"
         timeout = float(os.environ.get("SMTP_TIMEOUT_SECONDS", "10.0"))
         return cls(
             host=host,
             port=port,
             sender=sender,
+            public_app_url=public_app_url,
             username=username,
             password=password,
             use_tls=use_tls,
@@ -137,14 +150,38 @@ class SmtpEmailDeliveryAdapter:
         if not self.host:
             raise EmailDeliveryError("SMTP_NOT_CONFIGURED")
 
+        base = (self.public_app_url or "http://localhost:8080").strip().rstrip("/")
+        detail_url = f"{base}/diagnosticos/{quote(diagnosis_id, safe='')}"
+        status_label = self.STATUS_LABELS.get(final_status, final_status)
+        safe_status = html.escape(status_label)
+        safe_url = html.escape(detail_url, quote=True)
+        safe_diag = html.escape(diagnosis_id)
+
         msg = EmailMessage()
-        msg["Subject"] = f"AgroDiagnóstico: tu diagnóstico finalizó ({final_status})"
+        msg["Subject"] = f"AgroDiagnóstico: tu diagnóstico finalizó ({status_label})"
         msg["From"] = self.sender
         msg["To"] = to_email
         msg["X-Correlation-ID"] = correlation_id
         msg.set_content(
-            f"Tu solicitud de diagnóstico {diagnosis_id} finalizó con estado {final_status}.\n"
-            "Ingresa a la plataforma AgroDiagnóstico para revisar el detalle."
+            "Hola,\n\n"
+            f"Tu solicitud de diagnóstico ({diagnosis_id}) finalizó con estado: {status_label}.\n"
+            "Puedes revisar el detalle y las recomendaciones orientativas en:\n\n"
+            f"{detail_url}\n\n"
+            "Recuerda que AgroDiagnóstico ofrece orientación de apoyo y no sustituye a un profesional agronómico.\n"
+        )
+        msg.add_alternative(
+            (
+                "<!doctype html><html lang='es'><body style='font-family:system-ui,sans-serif;color:#1F2A24;background:#F6F8F5;padding:24px;'>"
+                "<div style='max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #D5DDD3;border-radius:16px;padding:28px;'>"
+                "<p style='margin:0 0 8px;font-size:12px;font-weight:700;color:#2E7D32;text-transform:uppercase;letter-spacing:0.06em;'>AgroDiagnóstico</p>"
+                f"<h1 style='margin:0 0 12px;font-size:22px;color:#1F2A24;'>Diagnóstico finalizado: {safe_status}</h1>"
+                f"<p style='margin:0 0 16px;font-size:15px;line-height:1.5;color:#5B6B61;'>Tu solicitud <code style='font-size:13px;'>{safe_diag}</code> ya tiene resultado disponible en tu cuenta.</p>"
+                f"<p style='margin:0 0 20px;'><a href='{safe_url}' style='display:inline-block;background:#2E7D32;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:999px;'>Ver resultado del diagnóstico</a></p>"
+                f"<p style='margin:0 0 12px;font-size:12px;color:#5B6B61;word-break:break-all;'>Enlace directo:<br>{safe_url}</p>"
+                "<p style='margin:16px 0 0;font-size:12px;color:#5B6B61;'>Este resultado es orientativo y no sustituye la evaluación de un profesional agronómico.</p>"
+                "</div></body></html>"
+            ),
+            subtype="html",
         )
 
         try:

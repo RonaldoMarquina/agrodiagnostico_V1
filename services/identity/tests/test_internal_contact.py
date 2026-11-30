@@ -70,13 +70,23 @@ class TestInternalUserContact(unittest.TestCase):
         with self.TestingSessionLocal() as db:
             self.active_user = User(
                 email="activo@example.test",
+                email_verified_at=datetime.now(timezone.utc),
                 password_hash=hash_password("StrongPassword123!"),
                 display_name="Usuario Activo",
                 role="USER",
                 status="ACTIVE",
             )
+            self.unverified_user = User(
+                email="sinverificar@example.test",
+                email_verified_at=None,
+                password_hash=hash_password("StrongPassword123!"),
+                display_name="Usuario Sin Verificar",
+                role="USER",
+                status="ACTIVE",
+            )
             self.blocked_user = User(
                 email="bloqueado@example.test",
+                email_verified_at=datetime.now(timezone.utc),
                 password_hash=hash_password("StrongPassword123!"),
                 display_name="Usuario Bloqueado",
                 role="USER",
@@ -84,14 +94,16 @@ class TestInternalUserContact(unittest.TestCase):
             )
             self.admin_user = User(
                 email="admin@example.test",
+                email_verified_at=datetime.now(timezone.utc),
                 password_hash=hash_password("StrongPassword123!"),
                 display_name="Administrador",
                 role="ADMIN",
                 status="ACTIVE",
             )
-            db.add_all([self.active_user, self.blocked_user, self.admin_user])
+            db.add_all([self.active_user, self.unverified_user, self.blocked_user, self.admin_user])
             db.commit()
             db.refresh(self.active_user)
+            db.refresh(self.unverified_user)
             db.refresh(self.blocked_user)
             db.refresh(self.admin_user)
 
@@ -132,6 +144,13 @@ class TestInternalUserContact(unittest.TestCase):
                 "active": True,
             },
         )
+
+        resp_unverified = self.client.get(
+            f"/internal/users/{self.unverified_user.id}/contact",
+            headers={"Authorization": f"Bearer {self._notif_token()}"},
+        )
+        self.assertEqual(resp_unverified.status_code, 200)
+        self.assertFalse(resp_unverified.json()["active"])
 
         resp_blocked = self.client.get(
             f"/internal/users/{self.blocked_user.id}/contact",

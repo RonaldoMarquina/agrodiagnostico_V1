@@ -60,6 +60,12 @@ describe('Etapa 2 (3.1) — Recuperar y restablecer contraseña', () => {
     const recoveryToken = 'token-recuperacion-valido-1234567890';
 
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input) === '/api/v1/auth/providers') {
+        return new Response(JSON.stringify({ google_enabled: false, google_client_id: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       expect(String(input)).toBe('/api/v1/auth/password-recovery/confirm');
       expect(init?.method).toBe('POST');
       expect(JSON.parse(String(init?.body))).toEqual({
@@ -102,7 +108,10 @@ describe('Etapa 2 (3.1) — Recuperar y restablecer contraseña', () => {
       expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
     });
     expect(screen.getByText(/Tu contraseña se restableció correctamente/i)).toBeVisible();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const confirmCalls = fetchMock.mock.calls.filter(
+      ([url]) => String(url) === '/api/v1/auth/password-recovery/confirm',
+    );
+    expect(confirmCalls).toHaveLength(1);
   });
 
   test('restablecer contraseña traduce 400 INVALID_TOKEN y ofrece solicitar nuevo código', async () => {
