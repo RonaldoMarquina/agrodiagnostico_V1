@@ -23,11 +23,13 @@ import {
   ShieldCheck,
   Sparkles,
   Sprout,
+  Sun,
   SwitchCamera,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import heroPotatoField from '../../assets/hero-potato-field.webp';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { createDiagnosesApi } from '../../shared/api/endpoints/diagnoses';
 import { ApiClientError, httpClient, type AgroHttpClient } from '../../shared/api/httpClient';
@@ -504,52 +506,78 @@ export function NewDiagnosisPage({
 
   return (
     <section aria-labelledby="new-diagnosis-heading" className="space-y-6">
-      {/* Encabezado */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div className="space-y-1">
-          <Link
-            to="/inicio"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-agro-muted hover:text-agro-primary-dark transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Volver al inicio</span>
-          </Link>
-          <h1
-            id="new-diagnosis-heading"
-            className="text-2xl sm:text-[30px] font-bold tracking-tight text-agro-ink"
-          >
-            Nuevo diagnóstico
-          </h1>
-          <p className="text-sm sm:text-base text-agro-muted">
-            Selecciona o captura una fotografía nítida de una hoja de papa para iniciar la
-            evaluación.
-          </p>
-        </div>
-
-        {/* Indicador compacto de avance del envío */}
+      {/* Cabecera fotográfica de campo coherente con /inicio */}
+      <div className="relative overflow-hidden rounded-[24px] bg-[#13261A] text-white border border-[#2A4E36] shadow-md px-6 py-5 sm:px-7 sm:py-6">
+        <img
+          src={heroPotatoField}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-40 scale-[1.02]"
+        />
         <div
-          aria-live="polite"
-          className="inline-flex items-center gap-2 self-start sm:self-end rounded-full bg-agro-surface border border-agro-border px-3.5 py-2 text-xs font-semibold shadow-sm"
-        >
-          <span
-            className={`inline-flex items-center gap-1.5 ${
-              optimized ? 'text-agro-primary-dark' : 'text-agro-ink'
-            }`}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F2216]/95 via-[#132B1C]/88 to-[#163320]/62"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -bottom-10 h-40 w-40 rounded-full bg-[#F2C96B]/15 blur-3xl"
+        />
+
+        <div className="relative z-10 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/inicio"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8F0D2] hover:text-white transition-colors"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Volver al inicio</span>
+              </Link>
+              <span className="text-white/30" aria-hidden="true">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9CE3AE]">
+                <Sprout className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cultivo de papa</span>
+              </span>
+            </div>
+            <h1
+              id="new-diagnosis-heading"
+              className="text-2xl sm:text-[30px] font-bold tracking-tight text-white leading-tight"
+            >
+              Nuevo diagnóstico
+            </h1>
+            <p className="text-sm text-white/80 max-w-xl">
+              Captura o sube una fotografía nítida de una hoja de papa para iniciar la evaluación y
+              recibir orientación revisada.
+            </p>
+          </div>
+
+          {/* Indicador compacto de avance del envío en vidrio esmerilado */}
+          <div
+            aria-live="polite"
+            className="inline-flex items-center gap-2 self-start md:self-end rounded-full bg-black/30 backdrop-blur-md border border-white/15 px-4 py-2 text-xs font-semibold shadow-sm"
           >
             <span
-              className={`h-2 w-2 rounded-full ${
-                optimized ? 'bg-agro-primary' : 'bg-agro-primary/50'
+              className={`inline-flex items-center gap-1.5 ${
+                optimized ? 'text-[#9CE3AE]' : 'text-white'
               }`}
-              aria-hidden="true"
-            />
-            {optimized ? 'Foto lista' : '1. Elegir foto'}
-          </span>
-          <span className="text-agro-border" aria-hidden="true">
-            /
-          </span>
-          <span className={optimized ? 'text-agro-ink' : 'text-agro-muted'}>
-            2. Enviar análisis
-          </span>
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  optimized ? 'bg-[#66BB6A]' : 'bg-[#F6D379]'
+                }`}
+                aria-hidden="true"
+              />
+              {optimized ? 'Foto lista' : '1. Elegir foto'}
+            </span>
+            <span className="text-white/30" aria-hidden="true">
+              →
+            </span>
+            <span className={optimized ? 'text-white' : 'text-white/60'}>
+              2. Enviar análisis
+            </span>
+          </div>
         </div>
       </div>
 
@@ -583,7 +611,7 @@ export function NewDiagnosisPage({
       ) : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Columna principal (7 cols) — Visor de hoja estilo escáner de referencia */}
+        {/* Columna principal (7 cols) — Visor de hoja de campo */}
         <div className="lg:col-span-7 rounded-[24px] bg-agro-surface border border-agro-border/90 shadow-sm p-5 sm:p-6 space-y-6">
           {/* Visor / zona de carga */}
           <div
@@ -593,42 +621,68 @@ export function NewDiagnosisPage({
             }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
-            className={`relative rounded-[20px] min-h-[290px] sm:min-h-[340px] flex flex-col items-center justify-center p-6 overflow-hidden transition-colors border-2 ${
-              isDragging
-                ? 'border-agro-primary bg-agro-primary-soft/75'
-                : 'border-dashed border-agro-primary/30 bg-gradient-to-b from-[#E5F1E7] via-[#EEF6EF] to-[#DFECE1]'
+            className={`relative rounded-[20px] min-h-[290px] sm:min-h-[340px] flex flex-col items-center justify-center p-6 overflow-hidden transition-all border-2 ${
+              optimized && previewUrl
+                ? 'border-agro-primary/40 bg-gradient-to-br from-[#122419] via-[#172E20] to-[#0F1E15]'
+                : isDragging
+                  ? 'border-agro-primary bg-agro-primary-soft/80 shadow-inner'
+                  : 'border-dashed border-agro-primary/35 bg-gradient-to-br from-[#EDF6EE] via-[#F5FAF5] to-[#E4F1E6]'
             }`}
           >
-            <div
-              aria-hidden="true"
-              className="agro-grid-light pointer-events-none absolute inset-0 opacity-70"
-            />
+            {!(optimized && previewUrl) ? (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="agro-grid-light pointer-events-none absolute inset-0 opacity-60"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-[#F6D379]/25 blur-3xl"
+                />
+              </>
+            ) : null}
             {/* Esquinas del visor fotográfico con contraste visible */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-4 sm:inset-6 flex flex-col justify-between"
+              className="pointer-events-none absolute inset-4 sm:inset-5 flex flex-col justify-between"
             >
               <div className="flex justify-between">
                 <span
-                  className={`h-8 w-8 border-t-[3px] border-l-[3px] rounded-tl-2xl transition-colors ${
-                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  className={`h-7 w-7 border-t-[3px] border-l-[3px] rounded-tl-xl transition-colors ${
+                    optimized && previewUrl
+                      ? 'border-[#9CE3AE]/60'
+                      : isDragging
+                        ? 'border-agro-primary'
+                        : 'border-agro-primary/45'
                   }`}
                 />
                 <span
-                  className={`h-8 w-8 border-t-[3px] border-r-[3px] rounded-tr-2xl transition-colors ${
-                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  className={`h-7 w-7 border-t-[3px] border-r-[3px] rounded-tr-xl transition-colors ${
+                    optimized && previewUrl
+                      ? 'border-[#9CE3AE]/60'
+                      : isDragging
+                        ? 'border-agro-primary'
+                        : 'border-agro-primary/45'
                   }`}
                 />
               </div>
               <div className="flex justify-between">
                 <span
-                  className={`h-8 w-8 border-b-[3px] border-l-[3px] rounded-bl-2xl transition-colors ${
-                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  className={`h-7 w-7 border-b-[3px] border-l-[3px] rounded-bl-xl transition-colors ${
+                    optimized && previewUrl
+                      ? 'border-[#9CE3AE]/60'
+                      : isDragging
+                        ? 'border-agro-primary'
+                        : 'border-agro-primary/45'
                   }`}
                 />
                 <span
-                  className={`h-8 w-8 border-b-[3px] border-r-[3px] rounded-br-2xl transition-colors ${
-                    isDragging ? 'border-agro-primary' : 'border-agro-primary/50'
+                  className={`h-7 w-7 border-b-[3px] border-r-[3px] rounded-br-xl transition-colors ${
+                    optimized && previewUrl
+                      ? 'border-[#9CE3AE]/60'
+                      : isDragging
+                        ? 'border-agro-primary'
+                        : 'border-agro-primary/45'
                   }`}
                 />
               </div>
@@ -689,13 +743,12 @@ export function NewDiagnosisPage({
                 <img
                   src={previewUrl}
                   alt="Vista previa de la fotografía seleccionada"
-                  className="max-h-[260px] sm:max-h-[300px] w-auto max-w-full rounded-2xl object-contain shadow-md bg-white/60"
+                  className="max-h-[260px] sm:max-h-[300px] w-auto max-w-full rounded-2xl object-contain shadow-lg ring-1 ring-white/15 bg-black/25"
                 />
-                {/* Píldora flotante de estado (estilo chip central de la referencia) */}
                 <div
                   role="status"
                   aria-live="polite"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 border border-agro-border shadow-md text-xs sm:text-sm font-semibold text-agro-ink"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 border border-white/40 shadow-md text-xs sm:text-sm font-semibold text-agro-ink"
                 >
                   {submitting ? (
                     <>
@@ -725,19 +778,19 @@ export function NewDiagnosisPage({
               </div>
             ) : (
               <div className="relative z-10 text-center max-w-md space-y-4">
-                <div className="mx-auto h-14 w-14 rounded-2xl bg-white/95 shadow-sm text-agro-primary flex items-center justify-center">
+                <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-[#16291D] to-[#2E7D32] shadow-md text-white flex items-center justify-center">
                   <ScanLine className="h-7 w-7" aria-hidden="true" />
                 </div>
-                <div className="space-y-1">
-                  <p className="text-base font-bold text-agro-ink">
+                <div className="space-y-1.5">
+                  <p className="text-lg font-bold text-agro-ink">
                     Enfoca una hoja de papa
                   </p>
-                  <p className="text-xs sm:text-sm text-agro-muted">
-                    Arrastra una foto aquí, activa tu cámara en vivo o súbela desde tu galería o
-                    archivos (JPG, PNG o WebP hasta 10 MB).
+                  <p className="text-xs sm:text-sm text-agro-muted leading-relaxed">
+                    Arrastra tu imagen aquí, abre la cámara en vivo o súbela desde tu galería para
+                    analizarla al instante.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => void startCamera(facingMode)}
@@ -758,11 +811,19 @@ export function NewDiagnosisPage({
                   </button>
                   <label
                     htmlFor="diagnosis-image-input"
-                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-agro-surface hover:bg-agro-bg text-agro-primary-dark border border-agro-border font-semibold text-sm shadow-sm cursor-pointer transition-colors"
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-white hover:bg-agro-bg text-agro-primary-dark border border-agro-primary/25 font-semibold text-sm shadow-sm cursor-pointer transition-colors"
                   >
                     <ImagePlus className="h-4 w-4" aria-hidden="true" />
                     <span>Subir fotografía</span>
                   </label>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1 text-[11px] font-semibold text-agro-muted">
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/80 border border-agro-border/80">
+                    JPG / PNG / WebP
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/80 border border-agro-border/80">
+                    Hasta 10 MB
+                  </span>
                 </div>
               </div>
             )}
@@ -770,14 +831,11 @@ export function NewDiagnosisPage({
 
           {optimized ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-agro-muted px-1">
-              <span className="truncate max-w-xs" title={optimized.file.name}>
-                Archivo: <strong className="text-agro-ink">{optimized.file.name}</strong>
+              <span className="truncate max-w-sm" title={optimized.file.name}>
+                Archivo seleccionado:{' '}
+                <strong className="text-agro-ink">{optimized.file.name}</strong>
               </span>
-              {idempotencyKey ? (
-                <span className="font-mono">
-                  Clave idempotente: {idempotencyKey.slice(0, 8).toUpperCase()}
-                </span>
-              ) : null}
+              <span>{formatFileSize(optimized.optimizedSizeBytes)}</span>
             </div>
           ) : null}
 
@@ -1058,43 +1116,77 @@ export function NewDiagnosisPage({
             )}
           </article>
 
-          {/* Consejos de buena fotografía (primero cuando no hay pendientes) */}
-          <article className="order-1 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-3">
-            <h2 className="text-base font-bold text-agro-ink">Consejos para una buena foto</h2>
-            <ul className="space-y-2.5 text-sm text-agro-muted">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Acerca la cámara a una sola hoja y asegúrate de que las manchas queden nítidas.</span>
+          {/* Consejos de buena fotografía con micro-tarjetas visuales */}
+          <article className="order-1 rounded-[24px] bg-agro-surface border border-agro-border/90 shadow-sm p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-agro-ink">Consejos para una buena foto</h2>
+              <Link
+                to="/ayuda"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-agro-primary-dark hover:text-agro-primary"
+              >
+                <span>Ver guía completa</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+            <ul className="space-y-2.5">
+              <li className="flex items-start gap-3 rounded-xl bg-agro-bg/65 border border-agro-border/60 p-3">
+                <span className="h-8 w-8 rounded-lg bg-agro-primary-soft text-agro-primary flex items-center justify-center shrink-0">
+                  <ScanLine className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold text-agro-ink">Una sola hoja enfocada</p>
+                  <p className="text-agro-muted">
+                    Acerca la cámara para que las manchas o bordes se distingan con nitidez.
+                  </p>
+                </div>
               </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Usa luz natural indirecta; evita reflejos fuertes o sombras sobre la hoja.</span>
+              <li className="flex items-start gap-3 rounded-xl bg-agro-bg/65 border border-agro-border/60 p-3">
+                <span className="h-8 w-8 rounded-lg bg-agro-warn-bg text-agro-warn flex items-center justify-center shrink-0">
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold text-agro-ink">Luz natural indirecta</p>
+                  <p className="text-agro-muted">
+                    Evita flash directo, reflejos fuertes o sombras duras sobre la hoja.
+                  </p>
+                </div>
               </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <span>El formato HEIC/HEIF aún no está habilitado: usa JPG, PNG o WebP hasta 10 MB.</span>
+              <li className="flex items-start gap-3 rounded-xl bg-agro-bg/65 border border-agro-border/60 p-3">
+                <span className="h-8 w-8 rounded-lg bg-agro-info-bg text-agro-info flex items-center justify-center shrink-0">
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold text-agro-ink">Formatos admitidos</p>
+                  <p className="text-agro-muted">
+                    Usa JPG, PNG o WebP hasta 10 MB (HEIC/HEIF aún no está habilitado).
+                  </p>
+                </div>
               </li>
             </ul>
-            <Link
-              to="/ayuda"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-agro-primary-dark hover:text-agro-primary min-h-touch"
-            >
-              <span>Ver guía completa</span>
-              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
           </article>
 
-          {/* Tarjeta verde bosque: Qué pasa después de enviar + privacidad */}
-          <article className="order-2 rounded-2xl bg-gradient-to-br from-[#16291D] via-[#1A3323] to-[#122217] text-white border border-[#2D553B] shadow-md p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          {/* Tarjeta fotográfica verde bosque: Qué pasa después de enviar + privacidad */}
+          <article className="order-2 relative overflow-hidden rounded-[24px] bg-[#13261A] text-white border border-[#2A4E36] shadow-md p-5 space-y-4">
+            <img
+              src={heroPotatoField}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-25"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#102216]/95 via-[#152D1E]/90 to-[#112318]/92"
+            />
+
+            <div className="relative z-10 flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-white">¿Qué pasa al enviar?</h2>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[#9CE3AE] text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#9CE3AE] text-[11px] font-semibold">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Flujo seguro
               </span>
             </div>
 
-            <ol className="space-y-2.5 text-xs sm:text-sm text-white/85">
+            <ol className="relative z-10 space-y-2.5 text-xs sm:text-sm text-white/85">
               <li className="flex items-start gap-2.5">
                 <span className="h-5 w-5 rounded-full bg-[#2E7D32] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                   1
@@ -1105,7 +1197,7 @@ export function NewDiagnosisPage({
                 <span className="h-5 w-5 rounded-full bg-[#2E7D32] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                   2
                 </span>
-                <span>Podrás seguir el progreso en vivo desde Pendiente hasta el resultado.</span>
+                <span>Sigues el progreso en vivo desde Pendiente hasta el resultado final.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="h-5 w-5 rounded-full bg-[#2E7D32] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
@@ -1119,7 +1211,7 @@ export function NewDiagnosisPage({
               </li>
             </ol>
 
-            <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-xs text-[#B7DEC0]">
+            <div className="relative z-10 pt-3 border-t border-white/15 flex items-center gap-2 text-xs text-[#C8F0D2]">
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Tus fotos son privadas y no se usan automáticamente para entrenar modelos.</span>
             </div>

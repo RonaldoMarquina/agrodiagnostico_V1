@@ -286,17 +286,17 @@ export function HeroScene3D() {
 
       {/* Resumen compacto de los 3 chips solo en móvil (< sm) para evitar recortes */}
       <div className="grid grid-cols-3 gap-2 mt-3 sm:hidden">
-        <div className="rounded-xl bg-agro-surface border border-agro-border p-2.5 text-center space-y-1">
-          <WifiOff className="h-4 w-4 mx-auto text-agro-primary" aria-hidden="true" />
-          <p className="text-[11px] font-semibold text-agro-ink leading-tight">Cola sin señal</p>
+        <div className="rounded-xl bg-[#0B1C12]/80 backdrop-blur-md border border-white/15 p-2.5 text-center space-y-1">
+          <WifiOff className="h-4 w-4 mx-auto text-[#9CE3AE]" aria-hidden="true" />
+          <p className="text-[11px] font-semibold text-white leading-tight">Cola sin señal</p>
         </div>
-        <div className="rounded-xl bg-agro-surface border border-agro-border p-2.5 text-center space-y-1">
-          <BookOpenCheck className="h-4 w-4 mx-auto text-agro-primary" aria-hidden="true" />
-          <p className="text-[11px] font-semibold text-agro-ink leading-tight">Con citas</p>
+        <div className="rounded-xl bg-[#0B1C12]/80 backdrop-blur-md border border-white/15 p-2.5 text-center space-y-1">
+          <BookOpenCheck className="h-4 w-4 mx-auto text-[#9CE3AE]" aria-hidden="true" />
+          <p className="text-[11px] font-semibold text-white leading-tight">Con citas</p>
         </div>
-        <div className="rounded-xl bg-agro-surface border border-agro-border p-2.5 text-center space-y-1">
-          <Lock className="h-4 w-4 mx-auto text-agro-primary" aria-hidden="true" />
-          <p className="text-[11px] font-semibold text-agro-ink leading-tight">Privacidad</p>
+        <div className="rounded-xl bg-[#0B1C12]/80 backdrop-blur-md border border-white/15 p-2.5 text-center space-y-1">
+          <Lock className="h-4 w-4 mx-auto text-[#9CE3AE]" aria-hidden="true" />
+          <p className="text-[11px] font-semibold text-white leading-tight">Privacidad</p>
         </div>
       </div>
     </div>

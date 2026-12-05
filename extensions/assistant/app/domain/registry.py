@@ -139,7 +139,11 @@ _RAW_REGISTRY = {
         target="HELP",
         allowed_roles=USER_AND_ADMIN,
         available=True,
-        nav_message="Te llevo a la sección de ayuda de AgroDiagnóstico.",
+        nav_message=(
+            "Te llevo al Centro de ayuda de AgroDiagnóstico. Para soporte técnico de la plataforma, "
+            "puedes escribirnos por WhatsApp al +51 961 156 603 o al correo "
+            "soporte@agrodiagnostico.tech (lunes a sábado, 8:00 a 18:00)."
+        ),
     ),
     # USER + ADMIN approved explanations (8)
     "EXPLAIN_CONFIDENCE": IntentSpec(

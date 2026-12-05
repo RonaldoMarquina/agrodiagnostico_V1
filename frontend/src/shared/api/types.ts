@@ -224,6 +224,7 @@ export interface DiagnosisSummary {
   status: DiagnosisStatus;
   crop_code?: CropCode | null;
   class_code?: ClassCode | null;
+  confidence?: number | null;
   reason_code?: string | null;
   created_at: string;
 }
@@ -325,11 +326,38 @@ export interface AdminHistoricalModelVersion {
   last_used_at: string;
 }
 
+export interface AdminPolicySummary {
+  id: string;
+  policy_version: string;
+  model_id: string;
+  model_version: string;
+  dataset_version: string;
+  active: boolean;
+  activated_at: string | null;
+  retired_at: string | null;
+}
+
+export interface AdminPolicyLastChange {
+  action: 'POLICY_RETIRED' | 'POLICY_ACTIVATED';
+  reason: string | null;
+  actor_id: string;
+  created_at: string;
+}
+
+export interface AdminPublicationControl {
+  can_pause: boolean;
+  can_resume: boolean;
+  paused: boolean;
+  latest_policy: AdminPolicySummary | null;
+  last_change: AdminPolicyLastChange | null;
+}
+
 export interface AdminModelsInventory {
   real_inference_authorized: boolean;
-  runtime_status: 'INACTIVE_GATE_BLOCKED' | 'AUTHORIZED';
+  runtime_status: 'INACTIVE_GATE_BLOCKED' | 'AUTHORIZED' | 'PAUSED';
   active_model: ModelMetadata | null;
   active_policy_version: string | null;
+  publication_control?: AdminPublicationControl;
   historical_versions: AdminHistoricalModelVersion[];
 }
 

@@ -635,6 +635,35 @@
             "CANCELADO"
           ]
         },
+        "crop_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 50
+        },
+        "class_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 50
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 50
+        },
         "created_at": {
           "$ref": "#/$defs/UTC"
         }
@@ -2331,6 +2360,152 @@
       ],
       "additionalProperties": false
     },
+    "AdminPolicySummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "policy_version": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "model_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "model_version": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "dataset_version": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "activated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retired_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "policy_version",
+        "model_id",
+        "model_version",
+        "dataset_version",
+        "active",
+        "activated_at",
+        "retired_at"
+      ],
+      "additionalProperties": false
+    },
+    "AdminPolicyLastChange": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "POLICY_RETIRED",
+            "POLICY_ACTIVATED"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "actor_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UTC"
+        }
+      },
+      "required": [
+        "action",
+        "reason",
+        "actor_id",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "AdminPublicationControl": {
+      "type": "object",
+      "properties": {
+        "can_pause": {
+          "type": "boolean"
+        },
+        "can_resume": {
+          "type": "boolean"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "latest_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminPolicySummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminPolicyLastChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can_pause",
+        "can_resume",
+        "paused",
+        "latest_policy",
+        "last_change"
+      ],
+      "additionalProperties": false
+    },
+    "AdminModelPublicationControlRequest": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
     "AdminModelsInventory": {
       "type": "object",
       "properties": {
@@ -2341,7 +2516,8 @@
           "type": "string",
           "enum": [
             "INACTIVE_GATE_BLOCKED",
-            "AUTHORIZED"
+            "AUTHORIZED",
+            "PAUSED"
           ]
         },
         "active_model": {
@@ -2360,6 +2536,9 @@
             "null"
           ],
           "maxLength": 128
+        },
+        "publication_control": {
+          "$ref": "#/$defs/AdminPublicationControl"
         },
         "historical_versions": {
           "type": "array",

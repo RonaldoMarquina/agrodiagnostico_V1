@@ -45,7 +45,7 @@ export function FloatingPhotoGuide() {
   return (
     <div
       ref={containerRef}
-      className="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-40 flex flex-col items-end gap-3"
+      className="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-40 flex flex-col items-end gap-3 print-hide print:hidden"
     >
       {open ? (
         <div

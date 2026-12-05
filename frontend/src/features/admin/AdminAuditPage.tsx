@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Filter,
   RefreshCw,
-  ScrollText,
   Shield,
   Stethoscope,
   X,
@@ -32,6 +31,8 @@ const QUICK_IDENTITY_FILTERS: { label: string; value: string }[] = [
   { label: 'Todos', value: '' },
   { label: 'Accesos fallidos', value: 'LOGIN_FAILED' },
   { label: 'Inicios de sesión', value: 'LOGIN_SUCCESS' },
+  { label: 'Google', value: 'GOOGLE_LOGIN_SUCCESS' },
+  { label: 'Correo verificado', value: 'EMAIL_VERIFIED' },
   { label: 'Bloqueos', value: 'USER_BLOCKED' },
   { label: 'Eliminaciones', value: 'USER_DELETED' },
 ];
@@ -39,22 +40,40 @@ const QUICK_IDENTITY_FILTERS: { label: string; value: string }[] = [
 const QUICK_DIAGNOSIS_FILTERS: { label: string; value: string }[] = [
   { label: 'Todos', value: '' },
   { label: 'Apertura de fotos', value: 'ADMIN_VIEW_DIAGNOSIS_IMAGE' },
+  { label: 'Modelo pausado', value: 'POLICY_RETIRED' },
+  { label: 'Modelo reanudado', value: 'POLICY_ACTIVATED' },
+  { label: 'Recomendaciones', value: 'RECOMMENDATION_CREATED' },
+  { label: 'Catálogo', value: 'CROP_UPDATED' },
 ];
 
 const ACTION_DESCRIPTIONS: Record<string, string> = {
   LOGIN_SUCCESS: 'Inicio de sesión',
   LOGIN_FAILED: 'Intento fallido',
+  LOGIN_UNVERIFIED_BLOCKED: 'Acceso sin verificar correo',
+  GOOGLE_LOGIN_SUCCESS: 'Inicio con Google',
+  GOOGLE_LOGIN_FAILED: 'Fallo al iniciar con Google',
+  GOOGLE_ACCOUNT_LINKED: 'Cuenta vinculada con Google',
+  USER_REGISTERED_GOOGLE: 'Registro con Google',
+  EMAIL_VERIFIED: 'Correo verificado',
+  EMAIL_VERIFICATION_RESENT: 'Reenvío de verificación',
+  REFRESH_TOKEN_REUSE_DETECTED: 'Reuso de token detectado',
   LOGOUT: 'Cierre de sesión',
+  LOGOUT_ALL: 'Cierre en todos los dispositivos',
   USER_REGISTERED: 'Registro de cuenta',
   USER_BLOCKED: 'Cuenta bloqueada',
   USER_ACTIVATED: 'Cuenta reactivada',
   USER_DELETED: 'Cuenta eliminada',
   ACCOUNT_DELETED: 'Cuenta eliminada',
+  INITIAL_ADMIN_PROVISIONED: 'Administrador inicial creado',
   PASSWORD_CHANGED: 'Cambio de contraseña',
+  PASSWORD_RECOVERY_REQUESTED: 'Solicitud de recuperación',
+  PASSWORD_RECOVERY_CONFIRMED: 'Contraseña restablecida',
   PASSWORD_RESET_REQUESTED: 'Solicitud de recuperación',
   PASSWORD_RESET_COMPLETED: 'Contraseña restablecida',
   PROFILE_UPDATED: 'Perfil actualizado',
   ADMIN_VIEW_DIAGNOSIS_IMAGE: 'Apertura de foto auditada',
+  POLICY_RETIRED: 'Publicación de modelo pausada',
+  POLICY_ACTIVATED: 'Publicación de modelo activada',
   CROP_CREATED: 'Cultivo creado',
   CROP_UPDATED: 'Cultivo actualizado',
   PROBLEM_CREATED: 'Condición creada',
@@ -256,74 +275,80 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
 
   return (
     <section aria-labelledby="admin-audit-heading" className="space-y-5">
-      {/* Cabecera ejecutiva oscura verde bosque */}
-      <div className="rounded-[24px] bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] text-white p-6 sm:p-7 shadow-md space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs uppercase tracking-wider text-[#9CE3AE] font-semibold flex items-center gap-1.5">
-              <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Bitácoras independientes por dominio</span>
-            </p>
-            <h1 id="admin-audit-heading" className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Auditoría de seguridad y diagnósticos
-            </h1>
-            <p className="text-sm text-white/80 max-w-2xl">
-              Cada pestaña consulta su bitácora independiente con registros sanitizados sin
-              credenciales ni contraseñas.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              activeTab === 'identity'
-                ? void loadIdentity(identityCursor, identityState.actionFilter)
-                : void loadDiagnosis(diagnosisCursor, diagnosisState.actionFilter)
-            }
-            disabled={current.loading}
-            className="inline-flex items-center justify-center gap-2 min-h-touch px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/15 text-white text-sm font-semibold self-start sm:self-auto shrink-0 transition-colors"
-          >
-            <RefreshCw className={`h-4 w-4 ${current.loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>Actualizar</span>
-          </button>
+      {/* Cabecera unificada con el resto del panel administrativo */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div className="space-y-1">
+          <h1 id="admin-audit-heading" className="text-2xl sm:text-[28px] font-bold text-agro-ink">
+            Auditoría de seguridad y diagnósticos
+          </h1>
+          <p className="text-sm text-agro-muted">
+            Bitácoras independientes por dominio con registros sanitizados sin credenciales ni
+            contraseñas.
+          </p>
         </div>
 
-        {/* Pestañas independientes Identity vs Diagnosis */}
-        <div role="tablist" aria-label="Origen de auditoría" className="flex flex-wrap gap-2 pt-1">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'identity'}
-            onClick={() => handleTabSwitch('identity')}
-            className={`inline-flex items-center gap-2 min-h-touch px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
-              activeTab === 'identity'
-                ? 'bg-white text-agro-primary-dark shadow-sm'
-                : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            <Shield className="h-4 w-4" aria-hidden="true" />
-            <span>Auditoría Identity</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'diagnosis'}
-            onClick={() => handleTabSwitch('diagnosis')}
-            className={`inline-flex items-center gap-2 min-h-touch px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
-              activeTab === 'diagnosis'
-                ? 'bg-white text-agro-primary-dark shadow-sm'
-                : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            <Stethoscope className="h-4 w-4" aria-hidden="true" />
-            <span>Auditoría Diagnosis</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() =>
+            activeTab === 'identity'
+              ? void loadIdentity(identityCursor, identityState.actionFilter)
+              : void loadDiagnosis(diagnosisCursor, diagnosisState.actionFilter)
+          }
+          disabled={current.loading}
+          className="agro-btn-secondary rounded-xl text-sm px-3.5 self-start sm:self-auto shrink-0"
+        >
+          <RefreshCw className={`h-4 w-4 ${current.loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <span>Actualizar</span>
+        </button>
       </div>
 
-      {/* Tabla cronológica con filtro por acción */}
+      {/* Tabla cronológica con pestañas por dominio y filtro por acción */}
       <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden">
+        <div className="px-4 sm:px-6 border-b border-agro-border flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" aria-label="Origen de auditoría" className="flex items-center gap-6">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'identity'}
+              onClick={() => handleTabSwitch('identity')}
+              className={`relative py-3.5 min-h-touch inline-flex items-center gap-2 text-sm font-semibold transition-colors ${
+                activeTab === 'identity'
+                  ? 'text-agro-primary-dark'
+                  : 'text-agro-muted hover:text-agro-ink'
+              }`}
+            >
+              <Shield className="h-4 w-4" aria-hidden="true" />
+              <span>Auditoría Identity</span>
+              {activeTab === 'identity' ? (
+                <span className="absolute bottom-0 inset-x-0 h-[3px] rounded-t-full bg-agro-primary" />
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'diagnosis'}
+              onClick={() => handleTabSwitch('diagnosis')}
+              className={`relative py-3.5 min-h-touch inline-flex items-center gap-2 text-sm font-semibold transition-colors ${
+                activeTab === 'diagnosis'
+                  ? 'text-agro-primary-dark'
+                  : 'text-agro-muted hover:text-agro-ink'
+              }`}
+            >
+              <Stethoscope className="h-4 w-4" aria-hidden="true" />
+              <span>Auditoría Diagnosis</span>
+              {activeTab === 'diagnosis' ? (
+                <span className="absolute bottom-0 inset-x-0 h-[3px] rounded-t-full bg-agro-primary" />
+              ) : null}
+            </button>
+          </div>
+
+          <span className="text-xs font-mono text-agro-muted tabular-nums py-2">
+            Página {current.pageIndex + 1} · {current.items.length}{' '}
+            {current.items.length === 1 ? 'evento' : 'eventos'}
+          </span>
+        </div>
+
         <div className="p-4 sm:px-6 border-b border-agro-border space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <form onSubmit={handleFilterSubmit} className="flex flex-wrap items-center gap-2 flex-1">
@@ -338,7 +363,7 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
                   onChange={(e) => setDraftAction(e.target.value)}
                   placeholder={
                     activeTab === 'identity'
-                      ? 'Ej. USER_BLOCKED, LOGIN_FAILED...'
+                      ? 'Ej. USER_BLOCKED, GOOGLE_LOGIN_SUCCESS...'
                       : 'Ej. ADMIN_VIEW_DIAGNOSIS_IMAGE...'
                   }
                   className="w-full min-h-touch pl-3.5 pr-9 py-2 rounded-xl border border-agro-border bg-agro-bg/60 text-sm text-agro-ink placeholder:text-agro-muted focus:bg-agro-surface focus:border-agro-primary"
@@ -368,11 +393,6 @@ export function AdminAuditPage({ client = httpClient }: { client?: AgroHttpClien
                 </button>
               ) : null}
             </form>
-
-            <span className="text-xs font-mono text-agro-muted tabular-nums">
-              Página {current.pageIndex + 1} · {current.items.length}{' '}
-              {current.items.length === 1 ? 'evento' : 'eventos'}
-            </span>
           </div>
 
           {/* Atajos rápidos por tipo de evento */}

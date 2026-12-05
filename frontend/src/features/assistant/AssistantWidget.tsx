@@ -860,7 +860,7 @@ export function AssistantWidget({ client = httpClient }: { client?: AgroHttpClie
   }
 
   return (
-    <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40">
+    <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 print-hide print:hidden">
       {open ? (
         <div
           role="dialog"

@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  ArrowUpRight,
   BookOpen,
   Cpu,
-  FileText,
   Leaf,
   Loader2,
   Plus,
@@ -760,31 +757,6 @@ export function AdminCatalogPage({ client = httpClient }: { client?: AgroHttpCli
             </div>
           )}
         </div>
-      </div>
-
-      {/* Acceso relacionado a recomendaciones versionadas */}
-      <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3">
-          <span className="h-9 w-9 rounded-xl bg-agro-primary-soft text-agro-primary flex items-center justify-center shrink-0">
-            <FileText className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-sm font-semibold text-agro-ink">
-              Guías y recomendaciones versionadas por condición
-            </p>
-            <p className="text-xs text-agro-muted">
-              Cada condición activa puede tener versiones revisadas con fuentes bibliográficas en el
-              módulo de recomendaciones.
-            </p>
-          </div>
-        </div>
-        <Link
-          to="/admin/recomendaciones"
-          className="agro-btn-secondary rounded-xl text-xs px-3.5 py-2 shrink-0 self-start sm:self-auto"
-        >
-          <span>Gestionar recomendaciones</span>
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
       </div>
 
       {/* Modal Nuevo Cultivo */}

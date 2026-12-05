@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity,
   AlertTriangle,
   ArrowUpRight,
   BarChart3,
   CheckCircle2,
-  Cpu,
   Gauge,
   RefreshCw,
-  ScrollText,
-  Stethoscope,
   TrendingUp,
 } from 'lucide-react';
 import { createAdminApi } from '../../shared/api/endpoints/admin';
@@ -917,56 +913,6 @@ export function AdminDashboardPage({ client = httpClient }: { client?: AgroHttpC
               {liveStatus ? (
                 <LiveSystemPulseStrip status={liveStatus} historyMs={pulseHistoryMs} />
               ) : null}
-
-              {/* Accesos rápidos a las operaciones clave de administración */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  {
-                    to: '/admin/diagnosticos',
-                    title: 'Supervisión de diagnósticos',
-                    subtitle: 'Metadatos y acceso auditado a fotografías',
-                    Icon: Stethoscope,
-                  },
-                  {
-                    to: '/admin/auditoria',
-                    title: 'Auditoría unificada',
-                    subtitle: 'Bitácoras de identidad y diagnósticos',
-                    Icon: ScrollText,
-                  },
-                  {
-                    to: '/admin/modelos',
-                    title: 'Modelos IA (solo lectura)',
-                    subtitle: 'Estado de compuerta y políticas activas',
-                    Icon: Cpu,
-                  },
-                  {
-                    to: '/admin/monitoreo',
-                    title: 'Monitoreo operativo',
-                    subtitle: 'Estado de servicios en tiempo real',
-                    Icon: Activity,
-                  },
-                ].map(({ to, title, subtitle, Icon }) => (
-                  <Link
-                    key={to}
-                    to={to}
-                    className="group rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-4 flex items-center justify-between gap-3 hover:border-agro-primary/60 hover:bg-agro-primary-soft/15 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="h-10 w-10 rounded-xl bg-agro-primary-soft text-agro-primary-dark flex items-center justify-center shrink-0 group-hover:bg-agro-primary group-hover:text-white transition-colors">
-                        <Icon className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-agro-ink truncate">{title}</p>
-                        <p className="text-xs text-agro-muted truncate">{subtitle}</p>
-                      </div>
-                    </div>
-                    <ArrowUpRight
-                      className="h-4 w-4 text-agro-muted group-hover:text-agro-primary shrink-0"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                ))}
-              </div>
             </div>
           </div>
         </>

@@ -53,14 +53,12 @@ export function InteractiveFlowSection() {
     <section
       id="como-funciona"
       aria-labelledby="como-funciona-heading"
-      className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8"
+      className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8 scroll-mt-24"
     >
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="space-y-2">
           <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-agro-primary">
-            <span className="inline-grid place-items-center h-6 w-6 rounded-lg bg-agro-primary-soft border border-agro-primary/25 font-mono text-[11px] text-agro-primary-dark">
-              02
-            </span>
+            <span className="h-2 w-2 rounded-full bg-agro-primary" aria-hidden="true" />
             <span>Flujo simple en campo</span>
           </span>
           <h2

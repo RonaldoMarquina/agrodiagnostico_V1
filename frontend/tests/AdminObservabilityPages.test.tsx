@@ -118,8 +118,159 @@ describe('Etapa 3 (4.5) — Auditoría, Modelos IA (solo lectura) y Monitoreo', 
     });
     expect(screen.getByText('Ninguno (null)')).toBeVisible();
     expect(screen.getByText('potato-cand')).toBeVisible();
+    expect(screen.getByText('v1.4.3')).toBeVisible();
     // Sin botones de activación ni promoción
     expect(screen.queryByRole('button', { name: /activar|promover|desplegar/i })).toBeNull();
+  });
+
+  test('Modelos IA permite pausar y reanudar con motivo auditado cuando la inferencia está autorizada', async () => {
+    const client = new AgroHttpClient('');
+    const seenCalls: { url: string; method: string; body?: unknown }[] = [];
+
+    const policySummary = {
+      id: 'aaaa1111-1111-4111-8111-111111111111',
+      policy_version: '1.5.0-local.14',
+      model_id: 'agrodiagnostico-effnetb0-r13-cpu',
+      model_version: 'v1.5.0-dev.13',
+      dataset_version: '1.5.0-run13',
+      active: true,
+      activated_at: '2026-12-04T10:00:00Z',
+      retired_at: null,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      seenCalls.push({ url, method, body });
+
+      if (url === '/api/v1/admin/models' && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            real_inference_authorized: true,
+            runtime_status: 'AUTHORIZED',
+            active_model: {
+              model_id: policySummary.model_id,
+              model_version: policySummary.model_version,
+              dataset_version: policySummary.dataset_version,
+            },
+            active_policy_version: policySummary.policy_version,
+            publication_control: {
+              can_pause: true,
+              can_resume: false,
+              paused: false,
+              latest_policy: policySummary,
+              last_change: null,
+            },
+            historical_versions: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url === '/api/v1/admin/models/pause' && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            real_inference_authorized: true,
+            runtime_status: 'PAUSED',
+            active_model: null,
+            active_policy_version: null,
+            publication_control: {
+              can_pause: false,
+              can_resume: true,
+              paused: true,
+              latest_policy: { ...policySummary, active: false, retired_at: '2026-12-04T19:30:00Z' },
+              last_change: {
+                action: 'POLICY_RETIRED',
+                reason: (body as { reason: string }).reason,
+                actor_id: '11111111-1111-4111-8111-111111111111',
+                created_at: '2026-12-04T19:30:00Z',
+              },
+            },
+            historical_versions: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url === '/api/v1/admin/models/resume' && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            real_inference_authorized: true,
+            runtime_status: 'AUTHORIZED',
+            active_model: {
+              model_id: policySummary.model_id,
+              model_version: policySummary.model_version,
+              dataset_version: policySummary.dataset_version,
+            },
+            active_policy_version: policySummary.policy_version,
+            publication_control: {
+              can_pause: true,
+              can_resume: false,
+              paused: false,
+              latest_policy: policySummary,
+              last_change: {
+                action: 'POLICY_ACTIVATED',
+                reason: (body as { reason: string }).reason,
+                actor_id: '11111111-1111-4111-8111-111111111111',
+                created_at: '2026-12-04T19:35:00Z',
+              },
+            },
+            historical_versions: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(null, { status: 404 });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/modelos']}>
+        <AdminModelsPage client={client} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Modelo activo autorizado')).toBeVisible();
+    });
+    expect(screen.getByText('v1.5.0-dev.13')).toBeVisible();
+    expect(screen.queryByText(/vv1\.5\.0/i)).toBeNull();
+
+    // Pausar publicación exige motivo
+    fireEvent.click(screen.getByRole('button', { name: /Pausar publicación/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar pausa de emergencia/i }));
+    expect(screen.getByText(/mínimo 5 caracteres/i)).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText(/Motivo de la pausa/i), {
+      target: { value: 'Quejas de falsos positivos en papa' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar pausa de emergencia/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Publicación del modelo pausada')).toBeVisible();
+    });
+    expect(seenCalls).toContainEqual({
+      url: '/api/v1/admin/models/pause',
+      method: 'POST',
+      body: { reason: 'Quejas de falsos positivos en papa' },
+    });
+
+    // Reanudar publicación
+    fireEvent.click(screen.getByRole('button', { name: /Reanudar publicación/i }));
+    fireEvent.change(screen.getByLabelText(/Motivo de la reanudación/i), {
+      target: { value: 'Revisión completada y validada en campo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar reanudación/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Modelo activo autorizado')).toBeVisible();
+    });
+    expect(seenCalls).toContainEqual({
+      url: '/api/v1/admin/models/resume',
+      method: 'POST',
+      body: { reason: 'Revisión completada y validada en campo' },
+    });
   });
 
   test('Monitoreo muestra overall_status, servicios degradados, outbox y cuarentena', async () => {

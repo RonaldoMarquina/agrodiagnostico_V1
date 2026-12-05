@@ -201,9 +201,7 @@ export function CapabilitiesCarousel3D() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-agro-primary">
-            <span className="inline-grid place-items-center h-6 w-6 rounded-lg bg-agro-primary-soft border border-agro-primary/25 font-mono text-[11px] text-agro-primary-dark">
-              01
-            </span>
+            <span className="h-2 w-2 rounded-full bg-agro-primary" aria-hidden="true" />
             <span>Capacidades disponibles</span>
           </span>
           <h2

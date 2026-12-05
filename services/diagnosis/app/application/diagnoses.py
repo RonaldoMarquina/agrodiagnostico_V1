@@ -507,6 +507,14 @@ def list_user_diagnoses(
         {
             "id": str(r.id),
             "status": r.status,
+            "crop_code": r.crop_code if r.status == "COMPLETADO" else None,
+            "class_code": r.class_code if r.status == "COMPLETADO" else None,
+            "confidence": (
+                round(float(r.calibrated_confidence), 4)
+                if r.status == "COMPLETADO" and r.calibrated_confidence is not None
+                else None
+            ),
+            "reason_code": r.reason_code if r.status == "NO_CONCLUYENTE" else None,
             "created_at": format_utc_iso(r.created_at),
         }
         for r in page_items

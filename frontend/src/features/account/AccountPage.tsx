@@ -14,10 +14,12 @@ import {
   Phone,
   Save,
   ShieldCheck,
+  Sprout,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
 import { z } from 'zod';
+import heroPotatoField from '../../assets/hero-potato-field.webp';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { createAuthApi } from '../../shared/api/endpoints/auth';
 import { createNotificationsApi } from '../../shared/api/endpoints/notifications';
@@ -445,33 +447,51 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
 
   return (
     <section aria-labelledby="account-heading" className="space-y-6">
-      {/* Cabecera de perfil con portada verde bosque coherente */}
-      <div className="rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden">
-        <div className="relative h-24 sm:h-28 bg-gradient-to-br from-[#16291D] via-[#1B3524] to-[#122217] overflow-hidden">
-          <div
+      {/* Cabecera de perfil con portada fotográfica de campo */}
+      <div className="rounded-[24px] bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden">
+        <div className="relative h-24 sm:h-28 bg-[#13261A] overflow-hidden">
+          <img
+            src={heroPotatoField}
+            alt=""
             aria-hidden="true"
-            className="agro-grid-dark pointer-events-none absolute inset-0 opacity-60"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55 scale-[1.02]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#4CAF50]/20 blur-2xl"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F2216]/88 via-[#132B1C]/70 to-[#163320]/48"
           />
-        </div>
-        <div className="px-6 pb-5 -mt-11 relative z-10 flex flex-col items-center text-center space-y-2">
-          <div className="h-20 w-20 rounded-full bg-gradient-to-br from-agro-primary to-agro-primary-dark text-white text-2xl font-bold flex items-center justify-center ring-4 ring-agro-surface shadow-md">
-            {getInitials(shownProfile?.display_name ?? 'AG')}
+          <div className="relative z-10 h-full px-6 py-3.5 flex items-start justify-end">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/30 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-[#D6F5DF]">
+              <Sprout className="h-3.5 w-3.5 text-[#9CE3AE]" aria-hidden="true" />
+              <span>Mi perfil en AgroDiagnóstico</span>
+            </span>
           </div>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <h1 id="account-heading" className="text-2xl font-bold tracking-tight text-agro-ink">
-                {shownProfile?.display_name ?? 'Mi cuenta'}
-              </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-primary-soft text-agro-primary-dark border border-agro-primary/20">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Agricultor'}</span>
-              </span>
+        </div>
+
+        <div className="px-6 pt-3.5 pb-5 relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
+            <div className="-mt-12 h-20 w-20 rounded-2xl bg-gradient-to-br from-[#16291D] via-[#245A2D] to-[#2E7D32] text-white text-2xl font-bold flex items-center justify-center ring-4 ring-agro-surface shadow-md shrink-0">
+              {getInitials(shownProfile?.display_name ?? 'AG')}
             </div>
-            <p className="text-sm text-agro-muted">{shownProfile?.email}</p>
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h1 id="account-heading" className="text-xl sm:text-2xl font-bold tracking-tight text-agro-ink">
+                  {shownProfile?.display_name ?? 'Mi cuenta'}
+                </h1>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-agro-primary-soft text-agro-primary-dark border border-agro-primary/20">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Agricultor'}</span>
+                </span>
+              </div>
+              <p className="text-sm text-agro-muted">{shownProfile?.email}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-agro-bg border border-agro-border text-xs font-medium text-agro-ink">
+              <Lock className="h-3.5 w-3.5 text-agro-primary" aria-hidden="true" />
+              <span>{authProviderLabel}</span>
+            </span>
           </div>
         </div>
 
@@ -479,7 +499,7 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
         <div
           role="tablist"
           aria-label="Secciones de Mi cuenta"
-          className="px-4 sm:px-6 border-t border-agro-border flex items-center justify-center sm:justify-start gap-4 sm:gap-6 overflow-x-auto"
+          className="px-4 sm:px-6 border-t border-agro-border/80 bg-agro-bg/35 flex items-center justify-center sm:justify-start gap-4 sm:gap-6 overflow-x-auto"
         >
           {(
             [
@@ -523,21 +543,30 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Resumen de cuenta estilo ficha estructurada */}
-              <article className="lg:col-span-5 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
-                <h2 className="text-base font-bold text-agro-ink">Detalles de la cuenta</h2>
+              <article className="lg:col-span-5 rounded-[24px] bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-4">
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-agro-ink">Detalles de la cuenta</h2>
+                  <p className="text-xs text-agro-muted">
+                    Información verificada de tu perfil y método de acceso.
+                  </p>
+                </div>
                 <dl className="divide-y divide-agro-border/70 text-sm">
-                  <div className="py-3.5 flex items-center justify-between gap-3">
-                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
-                      <Mail className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2.5 text-agro-muted shrink-0">
+                      <span className="h-8 w-8 rounded-lg bg-agro-primary-soft/70 text-agro-primary flex items-center justify-center shrink-0">
+                        <Mail className="h-4 w-4" aria-hidden="true" />
+                      </span>
                       <span>Correo</span>
                     </dt>
                     <dd className="font-medium text-agro-ink text-right break-all">
                       {shownProfile?.email}
                     </dd>
                   </div>
-                  <div className="py-3.5 flex items-start justify-between gap-3">
-                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0 pt-0.5">
-                      <Phone className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                  <div className="py-3 flex items-start justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2.5 text-agro-muted shrink-0 pt-0.5">
+                      <span className="h-8 w-8 rounded-lg bg-agro-primary-soft/70 text-agro-primary flex items-center justify-center shrink-0">
+                        <Phone className="h-4 w-4" aria-hidden="true" />
+                      </span>
                       <span>Teléfono</span>
                     </dt>
                     <dd className="font-medium text-agro-ink text-right space-y-1">
@@ -559,28 +588,34 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
                       )}
                     </dd>
                   </div>
-                  <div className="py-3.5 flex items-center justify-between gap-3">
-                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
-                      <ShieldCheck className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2.5 text-agro-muted shrink-0">
+                      <span className="h-8 w-8 rounded-lg bg-agro-primary-soft/70 text-agro-primary flex items-center justify-center shrink-0">
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                      </span>
                       <span>Rol</span>
                     </dt>
                     <dd className="font-semibold text-agro-primary-dark">
                       {shownProfile?.role === 'ADMIN' ? 'Administrador' : 'Usuario agricultor'}
                     </dd>
                   </div>
-                  <div className="py-3.5 flex items-center justify-between gap-3">
-                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
-                      <Lock className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2.5 text-agro-muted shrink-0">
+                      <span className="h-8 w-8 rounded-lg bg-agro-primary-soft/70 text-agro-primary flex items-center justify-center shrink-0">
+                        <Lock className="h-4 w-4" aria-hidden="true" />
+                      </span>
                       <span>Método de acceso</span>
                     </dt>
                     <dd className="font-medium text-agro-ink text-right">{authProviderLabel}</dd>
                   </div>
-                  <div className="py-3.5 flex items-center justify-between gap-3">
-                    <dt className="inline-flex items-center gap-2 text-agro-muted shrink-0">
-                      <Calendar className="h-4 w-4 text-agro-primary/80" aria-hidden="true" />
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <dt className="inline-flex items-center gap-2.5 text-agro-muted shrink-0">
+                      <span className="h-8 w-8 rounded-lg bg-agro-primary-soft/70 text-agro-primary flex items-center justify-center shrink-0">
+                        <Calendar className="h-4 w-4" aria-hidden="true" />
+                      </span>
                       <span>Cuenta creada</span>
                     </dt>
-                    <dd className="font-medium text-agro-ink text-right">
+                    <dd className="font-medium text-agro-ink text-right tabular-nums">
                       {shownProfile?.created_at ? formatDateTimeEs(shownProfile.created_at) : '—'}
                     </dd>
                   </div>
@@ -588,7 +623,7 @@ export function AccountPage({ client = httpClient }: { client?: AgroHttpClient }
               </article>
 
               {/* Formulario de edición de nombre visible */}
-              <article className="lg:col-span-7 rounded-2xl bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
+              <article className="lg:col-span-7 rounded-[24px] bg-agro-surface border border-agro-border/90 shadow-sm p-6 space-y-5">
                 <div className="space-y-1">
                   <h2 className="text-base font-bold text-agro-ink">Editar datos personales</h2>
                   <p className="text-sm text-agro-muted">

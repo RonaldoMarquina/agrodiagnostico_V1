@@ -583,6 +583,177 @@ class TestAdminObservability(unittest.TestCase):
             )
             self.assertEqual(count_after, 1)
 
+    def test_models_emergency_pause_and_resume_with_audit_and_gate_protection(self):
+        from unittest import mock
+        from app.domain.models import Crop, Problem
+
+        # 1. USER gets 403 on pause/resume
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/admin/models/pause",
+                json={"reason": "Intento sin permisos"},
+                headers=self.user_headers,
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/admin/models/resume",
+                json={"reason": "Intento sin permisos"},
+                headers=self.user_headers,
+            ).status_code,
+            403,
+        )
+
+        # 2. Gate closed (REAL_INFERENCE_AUTHORIZED=false) -> 409 GATE_BLOCKED
+        with mock.patch.dict(os.environ, {"REAL_INFERENCE_AUTHORIZED": "false"}):
+            res_blocked = self.client.post(
+                "/api/v1/admin/models/pause",
+                json={"reason": "Quejas de campo detectadas"},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(res_blocked.status_code, 409)
+            self.assertEqual(res_blocked.json()["code"], "GATE_BLOCKED")
+
+            res_resume_blocked = self.client.post(
+                "/api/v1/admin/models/resume",
+                json={"reason": "Reanudar con compuerta cerrada"},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(res_resume_blocked.status_code, 409)
+            self.assertEqual(res_resume_blocked.json()["code"], "GATE_BLOCKED")
+
+        # Seed catalog crop/problem and active validated policy
+        with self.SessionLocal() as db:
+            crop = db.query(Crop).filter(Crop.code == "POTATO").first()
+            if crop is None:
+                db.add(Crop(code="POTATO", name="Papa", active=True))
+                db.flush()
+            prob = db.query(Problem).filter(Problem.code == "POTATO_LATE_BLIGHT").first()
+            if prob is None:
+                db.add(
+                    Problem(
+                        code="POTATO_LATE_BLIGHT",
+                        crop_code="POTATO",
+                        type="DISEASE",
+                        name="Tizón tardío",
+                        active=True,
+                        model_supported=True,
+                    )
+                )
+            else:
+                prob.model_supported = True
+            db.add(
+                PublicationPolicy(
+                    policy_version="1.5.0-local.14",
+                    model_id="agrodiagnostico-effnetb0-r13-cpu",
+                    model_version="v1.5.0-dev.13",
+                    dataset_version="1.5.0-run13",
+                    bundle_digest="a" * 64,
+                    payload={
+                        "approved_classes": [
+                            {"class_code": "POTATO_LATE_BLIGHT", "crop_code": "POTATO"}
+                        ]
+                    },
+                    active=True,
+                )
+            )
+            db.commit()
+
+        with mock.patch.dict(os.environ, {"REAL_INFERENCE_AUTHORIZED": "true"}):
+            # 3. Short/blank reason rejected with 400
+            self.assertEqual(
+                self.client.post(
+                    "/api/v1/admin/models/pause",
+                    json={"reason": "   "},
+                    headers=self.admin_headers,
+                ).status_code,
+                400,
+            )
+
+            # 4. Pause active model publication
+            res_pause = self.client.post(
+                "/api/v1/admin/models/pause",
+                json={"reason": "Quejas de falsos positivos reportadas en campo"},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(res_pause.status_code, 200)
+            paused_data = res_pause.json()
+            self.assertEqual(paused_data["runtime_status"], "PAUSED")
+            self.assertIsNone(paused_data["active_model"])
+            self.assertIsNone(paused_data["active_policy_version"])
+            self.assertTrue(paused_data["publication_control"]["paused"])
+            self.assertTrue(paused_data["publication_control"]["can_resume"])
+            self.assertFalse(paused_data["publication_control"]["can_pause"])
+            self.assertEqual(
+                paused_data["publication_control"]["last_change"]["action"],
+                "POLICY_RETIRED",
+            )
+
+            # Catalog problem support must be disabled while paused
+            with self.SessionLocal() as db:
+                prob = db.query(Problem).filter(Problem.code == "POTATO_LATE_BLIGHT").one()
+                self.assertFalse(prob.model_supported)
+                retired_log = (
+                    db.query(DiagnosisAuditLog)
+                    .filter(DiagnosisAuditLog.action == "POLICY_RETIRED")
+                    .one()
+                )
+                self.assertEqual(retired_log.actor_id, self.admin_id)
+                self.assertEqual(
+                    retired_log.details.get("reason"),
+                    "Quejas de falsos positivos reportadas en campo",
+                )
+
+            # 5. Double pause -> 409 NO_ACTIVE_POLICY
+            res_double_pause = self.client.post(
+                "/api/v1/admin/models/pause",
+                json={"reason": "Segundo intento de pausa"},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(res_double_pause.status_code, 409)
+            self.assertEqual(res_double_pause.json()["code"], "NO_ACTIVE_POLICY")
+
+            # 6. Resume previously validated policy
+            res_resume = self.client.post(
+                "/api/v1/admin/models/resume",
+                json={"reason": "Incidente revisado y validado con pruebas de campo"},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(res_resume.status_code, 200)
+            resumed_data = res_resume.json()
+            self.assertEqual(resumed_data["runtime_status"], "AUTHORIZED")
+            self.assertEqual(resumed_data["active_policy_version"], "1.5.0-local.14")
+            self.assertEqual(
+                resumed_data["active_model"]["model_id"],
+                "agrodiagnostico-effnetb0-r13-cpu",
+            )
+            self.assertTrue(resumed_data["publication_control"]["can_pause"])
+            self.assertFalse(resumed_data["publication_control"]["paused"])
+            self.assertEqual(
+                resumed_data["publication_control"]["last_change"]["action"],
+                "POLICY_ACTIVATED",
+            )
+
+            with self.SessionLocal() as db:
+                prob = db.query(Problem).filter(Problem.code == "POTATO_LATE_BLIGHT").one()
+                self.assertTrue(prob.model_supported)
+                activated_log = (
+                    db.query(DiagnosisAuditLog)
+                    .filter(DiagnosisAuditLog.action == "POLICY_ACTIVATED")
+                    .one()
+                )
+                self.assertEqual(activated_log.actor_id, self.admin_id)
+
+            # 7. Double resume -> 409 POLICY_ALREADY_ACTIVE
+            res_double_resume = self.client.post(
+                "/api/v1/admin/models/resume",
+                json={"reason": "Segundo intento de reanudar"},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(res_double_resume.status_code, 409)
+            self.assertEqual(res_double_resume.json()["code"], "POLICY_ALREADY_ACTIVE")
+
 
 if __name__ == "__main__":
     unittest.main()

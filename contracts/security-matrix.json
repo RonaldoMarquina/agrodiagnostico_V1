@@ -724,7 +724,39 @@
       403
     ],
     "runtime_verified": true,
-    "rule": "Solo rol ADMIN y solo lectura. Reporta REAL_INFERENCE_AUTHORIZED=false honestamente."
+    "rule": "Solo rol ADMIN. Reporta REAL_INFERENCE_AUTHORIZED=false honestamente y estado del control de publicación."
+  },
+  {
+    "operation_id": "diagnosis_admin_pause_model_publication",
+    "security": [
+      {
+        "UserBearer": []
+      }
+    ],
+    "negative_statuses": [
+      400,
+      401,
+      403,
+      409
+    ],
+    "runtime_verified": true,
+    "rule": "Solo rol ADMIN y cuando REAL_INFERENCE_AUTHORIZED=true. Exige motivo obligatorio y registra POLICY_RETIRED en auditoría."
+  },
+  {
+    "operation_id": "diagnosis_admin_resume_model_publication",
+    "security": [
+      {
+        "UserBearer": []
+      }
+    ],
+    "negative_statuses": [
+      400,
+      401,
+      403,
+      409
+    ],
+    "runtime_verified": true,
+    "rule": "Solo rol ADMIN y cuando REAL_INFERENCE_AUTHORIZED=true. Reactiva únicamente política ya validada y registra POLICY_ACTIVATED."
   },
   {
     "operation_id": "diagnosis_admin_system_status",

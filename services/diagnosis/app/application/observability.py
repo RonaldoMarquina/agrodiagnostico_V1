@@ -9,7 +9,7 @@ import uuid
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -18,8 +18,10 @@ from app.domain.models import (
     DiagnosisAuditLog,
     DiagnosisOutbox,
     DiagnosisQuarantineMessage,
+    Problem,
     PublicationPolicy,
 )
+from app.infrastructure.quarantine import record_audit_log
 from app.infrastructure.cursor import (
     compute_filter_hash,
     decode_cursor,
@@ -27,6 +29,7 @@ from app.infrastructure.cursor import (
     format_utc_iso,
     parse_utc_iso,
 )
+from app.infrastructure.publication_policy import lock_publication_policy
 from app.infrastructure.security import Principal
 from app.persistence import schema_ready
 from app.storage import (
@@ -308,8 +311,55 @@ def list_diagnosis_audit(
     }
 
 
+def _serialize_policy_summary(policy: Optional[PublicationPolicy]) -> Optional[Dict[str, Any]]:
+    if policy is None:
+        return None
+    return {
+        "id": str(policy.id),
+        "policy_version": policy.policy_version,
+        "model_id": policy.model_id,
+        "model_version": policy.model_version,
+        "dataset_version": policy.dataset_version,
+        "active": bool(policy.active),
+        "activated_at": format_utc_iso(policy.activated_at) if policy.activated_at else None,
+        "retired_at": format_utc_iso(policy.retired_at) if policy.retired_at else None,
+    }
+
+
+def _get_latest_policy_change(db: Session) -> Optional[Dict[str, Any]]:
+    row = (
+        db.query(DiagnosisAuditLog)
+        .filter(DiagnosisAuditLog.action.in_(("POLICY_RETIRED", "POLICY_ACTIVATED")))
+        .order_by(desc(DiagnosisAuditLog.created_at), desc(DiagnosisAuditLog.id))
+        .first()
+    )
+    if row is None:
+        return None
+    details = row.details if isinstance(row.details, dict) else {}
+    reason = details.get("reason")
+    return {
+        "action": row.action,
+        "reason": str(reason) if isinstance(reason, str) and reason.strip() else None,
+        "actor_id": str(row.actor_id),
+        "created_at": format_utc_iso(row.created_at),
+    }
+
+
+def _validate_control_reason(reason: str) -> str:
+    clean = reason.strip() if isinstance(reason, str) else ""
+    if len(clean) < 5 or len(clean) > 300:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "INVALID_REQUEST",
+                "message": "Ingresa un motivo claro entre 5 y 300 caracteres.",
+            },
+        )
+    return clean
+
+
 def get_models_inventory(db: Session) -> Dict[str, Any]:
-    """Read-only honest inventory of runtime authorization state and historical model versions."""
+    """Honest inventory of runtime authorization state, emergency publication control, and history."""
     real_inference_authorized = (
         os.environ.get("REAL_INFERENCE_AUTHORIZED", "false").strip().lower() == "true"
     )
@@ -320,22 +370,44 @@ def get_models_inventory(db: Session) -> Dict[str, Any]:
         .order_by(desc(PublicationPolicy.created_at))
         .first()
     )
+    latest_policy = active_policy
+    if latest_policy is None:
+        latest_policy = (
+            db.query(PublicationPolicy)
+            .order_by(desc(PublicationPolicy.retired_at), desc(PublicationPolicy.created_at))
+            .first()
+        )
+
     active_policy_version = active_policy.policy_version if active_policy is not None else None
 
     if not real_inference_authorized:
         runtime_status = "INACTIVE_GATE_BLOCKED"
         active_model = None
+        can_pause = False
+        can_resume = False
+        paused = False
+    elif active_policy is not None:
+        runtime_status = "AUTHORIZED"
+        active_model = {
+            "model_id": active_policy.model_id,
+            "model_version": active_policy.model_version,
+            "dataset_version": active_policy.dataset_version,
+        }
+        can_pause = True
+        can_resume = False
+        paused = False
+    elif latest_policy is not None:
+        runtime_status = "PAUSED"
+        active_model = None
+        can_pause = False
+        can_resume = True
+        paused = True
     else:
         runtime_status = "AUTHORIZED"
-        active_model = (
-            {
-                "model_id": active_policy.model_id,
-                "model_version": active_policy.model_version,
-                "dataset_version": active_policy.dataset_version,
-            }
-            if active_policy is not None
-            else None
-        )
+        active_model = None
+        can_pause = False
+        can_resume = False
+        paused = False
 
     hist_rows = (
         db.query(
@@ -371,8 +443,175 @@ def get_models_inventory(db: Session) -> Dict[str, Any]:
         "runtime_status": runtime_status,
         "active_model": active_model,
         "active_policy_version": active_policy_version,
+        "publication_control": {
+            "can_pause": can_pause,
+            "can_resume": can_resume,
+            "paused": paused,
+            "latest_policy": _serialize_policy_summary(latest_policy),
+            "last_change": _get_latest_policy_change(db),
+        },
         "historical_versions": historical_versions,
     }
+
+
+def pause_model_publication(
+    db: Session,
+    principal: Principal,
+    correlation_id: uuid.UUID,
+    reason: str,
+) -> Dict[str, Any]:
+    """Emergency kill-switch: atomically retire the active PublicationPolicy with audit trail."""
+    clean_reason = _validate_control_reason(reason)
+
+    real_inference_authorized = (
+        os.environ.get("REAL_INFERENCE_AUTHORIZED", "false").strip().lower() == "true"
+    )
+    if not real_inference_authorized:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "GATE_BLOCKED",
+                "message": "La compuerta de inferencia real está cerrada; no hay publicación activa para pausar.",
+            },
+        )
+
+    lock_publication_policy(db, exclusive=True)
+    stmt = select(PublicationPolicy).where(PublicationPolicy.active.is_(True))
+    if db.bind and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    active_policy = db.execute(stmt).scalar_one_or_none()
+    if active_policy is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "NO_ACTIVE_POLICY",
+                "message": "La publicación del modelo ya se encuentra pausada o sin política activa.",
+            },
+        )
+
+    now = datetime.now(timezone.utc)
+    active_policy.active = False
+    active_policy.retired_at = now
+
+    problems = db.execute(select(Problem)).scalars().all()
+    for prob in problems:
+        prob.model_supported = False
+
+    record_audit_log(
+        session=db,
+        actor_id=principal.id,
+        action="POLICY_RETIRED",
+        target_type="publication_policy",
+        correlation_id=correlation_id,
+        target_id=str(active_policy.id),
+        details={
+            "policy_version": active_policy.policy_version,
+            "model_id": active_policy.model_id,
+            "model_version": active_policy.model_version,
+            "reason": clean_reason,
+            "source": "admin_panel",
+        },
+    )
+    db.commit()
+    return get_models_inventory(db=db)
+
+
+def resume_model_publication(
+    db: Session,
+    principal: Principal,
+    correlation_id: uuid.UUID,
+    reason: str,
+) -> Dict[str, Any]:
+    """Atomically reactivate the most recently validated PublicationPolicy with audit trail."""
+    clean_reason = _validate_control_reason(reason)
+
+    real_inference_authorized = (
+        os.environ.get("REAL_INFERENCE_AUTHORIZED", "false").strip().lower() == "true"
+    )
+    if not real_inference_authorized:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "GATE_BLOCKED",
+                "message": "La compuerta de inferencia real está cerrada; no se puede reanudar desde el panel.",
+            },
+        )
+
+    lock_publication_policy(db, exclusive=True)
+    existing_active = db.execute(
+        select(PublicationPolicy).where(PublicationPolicy.active.is_(True))
+    ).scalar_one_or_none()
+    if existing_active is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "POLICY_ALREADY_ACTIVE",
+                "message": "Ya existe una política de publicación activa.",
+            },
+        )
+
+    candidate_stmt = (
+        select(PublicationPolicy)
+        .order_by(desc(PublicationPolicy.retired_at), desc(PublicationPolicy.created_at))
+        .limit(1)
+    )
+    if db.bind and db.bind.dialect.name == "postgresql":
+        candidate_stmt = candidate_stmt.with_for_update()
+    policy = db.execute(candidate_stmt).scalar_one_or_none()
+    if policy is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "NO_VALIDATED_POLICY",
+                "message": "No existe ninguna política previamente validada para reanudar.",
+            },
+        )
+
+    approved_classes = {
+        ac["class_code"]
+        for ac in (policy.payload.get("approved_classes", []) if isinstance(policy.payload, dict) else [])
+        if isinstance(ac, dict) and isinstance(ac.get("class_code"), str)
+    }
+    problems = db.execute(select(Problem)).scalars().all()
+    missing = approved_classes - {prob.code for prob in problems}
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CATALOG_CLASS_MISSING",
+                "message": "Faltan clases en el catálogo para reactivar esta política.",
+            },
+        )
+
+    now = datetime.now(timezone.utc)
+    policy.active = True
+    policy.activated_at = now
+    policy.retired_at = None
+
+    supported_problems = []
+    for prob in problems:
+        prob.model_supported = prob.code in approved_classes
+        if prob.model_supported:
+            supported_problems.append(prob.code)
+
+    record_audit_log(
+        session=db,
+        actor_id=principal.id,
+        action="POLICY_ACTIVATED",
+        target_type="publication_policy",
+        correlation_id=correlation_id,
+        target_id=str(policy.id),
+        details={
+            "policy_version": policy.policy_version,
+            "model_id": policy.model_id,
+            "model_version": policy.model_version,
+            "reason": clean_reason,
+            "supported_problems": sorted(supported_problems),
+            "source": "admin_panel",
+        },
+    )
+    db.commit()
+    return get_models_inventory(db=db)
 
 
 async def _probe_health_ready(

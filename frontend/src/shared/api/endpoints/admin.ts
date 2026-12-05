@@ -186,6 +186,20 @@ export function createAdminApi(client: AgroHttpClient = httpClient) {
       return client.request<AdminModelsInventory>('/api/v1/admin/models', { method: 'GET' });
     },
 
+    pauseModelPublication(reason: string): Promise<AdminModelsInventory> {
+      return client.request<AdminModelsInventory>('/api/v1/admin/models/pause', {
+        method: 'POST',
+        body: { reason: reason.trim() },
+      });
+    },
+
+    resumeModelPublication(reason: string): Promise<AdminModelsInventory> {
+      return client.request<AdminModelsInventory>('/api/v1/admin/models/resume', {
+        method: 'POST',
+        body: { reason: reason.trim() },
+      });
+    },
+
     getSystemStatus(): Promise<AdminSystemStatusResponse> {
       return client.request<AdminSystemStatusResponse>('/api/v1/admin/system/status', {
         method: 'GET',

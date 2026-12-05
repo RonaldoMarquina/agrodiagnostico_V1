@@ -256,9 +256,41 @@
   .agro-tilt-card {
     transition: none;
   }
+
+  .agro-bust-sparkles {
+    animation: none !important;
+  }
+}
+
+@keyframes agroBustSparkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.agro-bust-sparkles {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: agroBustSparkle 1.4s ease-in-out infinite;
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 11mm 13mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   header,
   footer,
   nav,
@@ -271,6 +303,13 @@
   html {
     background: #ffffff !important;
     color: #111827 !important;
+    font-size: 13px !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
   }
 
   article,
@@ -279,5 +318,39 @@
     border-color: #d1d5db !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .print-keep-with-next {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-hero-grid {
+    display: grid !important;
+    grid-template-columns: 5fr 7fr !important;
+  }
+
+  .print-hero-left {
+    border-bottom: 0 !important;
+    border-right: 1px solid #d5ddd3 !important;
+    padding: 14px !important;
+  }
+
+  .print-hero-right {
+    padding: 14px 16px !important;
+  }
+
+  .print-bento-grid {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 12px !important;
+    align-items: start !important;
+  }
+
+  .print-footer-grid {
+    display: grid !important;
+    grid-template-columns: 7fr 5fr !important;
+    gap: 12px !important;
+    align-items: start !important;
   }
 }

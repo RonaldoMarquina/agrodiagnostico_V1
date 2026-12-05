@@ -350,6 +350,16 @@ describe('Etapa 2 (3.3) — Ayuda (/ayuda)', () => {
 
     expect(screen.getByRole('heading', { name: 'Centro de ayuda' })).toBeVisible();
     expect(screen.getByText(/Apoyo orientativo, no diagnóstico clínico/i)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Soporte al cliente' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /WhatsApp/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('https://wa.me/51961156603'),
+    );
+    expect(screen.getByRole('link', { name: /Enviar correo/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('mailto:soporte@agrodiagnostico.tech'),
+    );
+    expect(screen.getByText(/Lunes a sábado, 8:00 a 18:00/i)).toBeVisible();
 
     // Abrir pregunta de estados oficiales
     fireEvent.click(
@@ -368,5 +378,56 @@ describe('Etapa 2 (3.3) — Ayuda (/ayuda)', () => {
     expect(
       screen.queryByRole('button', { name: /¿Cómo tomo una buena fotografía/i }),
     ).not.toBeInTheDocument();
+  });
+
+  test('permite consultar a AgroBot en modo solo texto desde la barra de /ayuda', async () => {
+    const client = new AgroHttpClient('');
+    client.setSessionTokens({ accessToken: 'tok-help', csrfToken: 'csrf-help' });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input) === '/api/v1/assistant/messages' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as {
+          message: string;
+          context?: { current_screen?: string };
+        };
+        expect(body.message).toBe('¿Cuál es el WhatsApp de soporte?');
+        expect(body.context?.current_screen).toBe('HELP');
+        return new Response(
+          JSON.stringify({
+            disposition: 'INTENT',
+            intent: 'OPEN_HELP',
+            message:
+              'Puedes escribirnos por WhatsApp al +51 961 156 603 o a soporte@agrodiagnostico.tech.',
+            action: { type: 'NAVIGATE', target: 'NEW_DIAGNOSIS' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/ayuda']}>
+        <AuthProvider client={client} initialUser={FARMER}>
+          <HelpPage client={client} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Buscar en preguntas frecuentes/i), {
+      target: { value: '¿Cuál es el WhatsApp de soporte?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Preguntar$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Respuesta de AgroBot \(texto\)/i)).toBeVisible();
+      expect(
+        screen.getByText(/WhatsApp al \+51 961 156 603 o a soporte@agrodiagnostico\.tech/i),
+      ).toBeVisible();
+    });
+    expect(screen.getByRole('link', { name: /Ir a Nuevo diagnóstico/i })).toHaveAttribute(
+      'href',
+      '/diagnosticos/nuevo',
+    );
   });
 });

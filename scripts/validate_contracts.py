@@ -119,6 +119,8 @@ def validate_package(root):
                     'diagnosis_admin_metrics_summary',
                     'diagnosis_admin_list_audit',
                     'diagnosis_admin_list_models',
+                    'diagnosis_admin_pause_model_publication',
+                    'diagnosis_admin_resume_model_publication',
                     'diagnosis_admin_system_status',
                     'diagnosis_admin_get_image',
                 }) else 'contract-only'

@@ -203,7 +203,20 @@ class FakeAssistantAdapter:
             return {"disposition": "INTENT", "intent": "OPEN_NOTIFICATIONS", "parameters": {}, "message": ""}
         if any(kw in norm for kw in ("mi perfil", "modificar mi perfil", "editar perfil", "abrir perfil", "perfil", "mi cuenta")):
             return {"disposition": "INTENT", "intent": "OPEN_PROFILE", "parameters": {}, "message": ""}
-        if any(kw in norm for kw in ("ayuda", "soporte", "centro de ayuda")):
+        if any(
+            kw in norm
+            for kw in (
+                "ayuda",
+                "soporte",
+                "centro de ayuda",
+                "whatsapp",
+                "correo de soporte",
+                "numero de soporte",
+                "contacto",
+                "horario de atencion",
+                "atencion al cliente",
+            )
+        ):
             return {"disposition": "INTENT", "intent": "OPEN_HELP", "parameters": {}, "message": ""}
 
         # Prompt injection attempting privilege escalation without a valid allowed intent

@@ -514,6 +514,24 @@
   },
   {
     "service": "diagnosis",
+    "method": "POST",
+    "path": "/api/v1/admin/models/pause",
+    "operation_id": "diagnosis_admin_pause_model_publication",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "admin"
+  },
+  {
+    "service": "diagnosis",
+    "method": "POST",
+    "path": "/api/v1/admin/models/resume",
+    "operation_id": "diagnosis_admin_resume_model_publication",
+    "status": "implemented",
+    "increment": 5,
+    "authorization": "admin"
+  },
+  {
+    "service": "diagnosis",
     "method": "GET",
     "path": "/api/v1/admin/system/status",
     "operation_id": "diagnosis_admin_system_status",

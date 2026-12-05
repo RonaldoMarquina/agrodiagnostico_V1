@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_correlation_id, require_admin
@@ -12,11 +13,18 @@ from app.application.observability import (
     get_models_inventory,
     get_system_status,
     list_diagnosis_audit,
+    pause_model_publication,
+    resume_model_publication,
 )
 from app.infrastructure.security import Principal
 from app.persistence import get_db
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin_observability"])
+
+
+class ModelPublicationControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(..., min_length=5, max_length=300)
 
 
 @router.get(
@@ -93,6 +101,60 @@ def admin_list_models_endpoint(
     cid: uuid.UUID = Depends(get_correlation_id),
 ):
     inventory = get_models_inventory(db=db)
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=inventory,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Correlation-ID": str(cid),
+        },
+    )
+
+
+@router.post(
+    "/models/pause",
+    status_code=status.HTTP_200_OK,
+    operation_id="diagnosis_admin_pause_model_publication",
+)
+def admin_pause_model_publication_endpoint(
+    body: ModelPublicationControlRequest,
+    principal: Principal = Depends(require_admin),
+    db: Session = Depends(get_db),
+    cid: uuid.UUID = Depends(get_correlation_id),
+):
+    inventory = pause_model_publication(
+        db=db,
+        principal=principal,
+        correlation_id=cid,
+        reason=body.reason,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=inventory,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Correlation-ID": str(cid),
+        },
+    )
+
+
+@router.post(
+    "/models/resume",
+    status_code=status.HTTP_200_OK,
+    operation_id="diagnosis_admin_resume_model_publication",
+)
+def admin_resume_model_publication_endpoint(
+    body: ModelPublicationControlRequest,
+    principal: Principal = Depends(require_admin),
+    db: Session = Depends(get_db),
+    cid: uuid.UUID = Depends(get_correlation_id),
+):
+    inventory = resume_model_publication(
+        db=db,
+        principal=principal,
+        correlation_id=cid,
+        reason=body.reason,
+    )
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content=inventory,

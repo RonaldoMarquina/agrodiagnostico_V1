@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -82,6 +82,28 @@ export function DiagnosisDetailPage({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [imageZoomOpen, setImageZoomOpen] = useState(false);
+  const traceabilityRef = useRef<HTMLDetailsElement | null>(null);
+  const wasTraceabilityOpenBeforePrint = useRef(false);
+
+  useEffect(() => {
+    function handleBeforePrint() {
+      if (traceabilityRef.current) {
+        wasTraceabilityOpenBeforePrint.current = traceabilityRef.current.open;
+        traceabilityRef.current.open = true;
+      }
+    }
+    function handleAfterPrint() {
+      if (traceabilityRef.current) {
+        traceabilityRef.current.open = wasTraceabilityOpenBeforePrint.current;
+      }
+    }
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, []);
   const [actionError, setActionError] = useState<ResolvedUserError | null>(null);
 
   const [feedbackUseful, setFeedbackUseful] = useState<boolean | null>(null);
@@ -557,7 +579,28 @@ export function DiagnosisDetailPage({
   );
 
   return (
-    <section aria-labelledby="detail-heading" className="max-w-6xl mx-auto space-y-5">
+    <section aria-labelledby="detail-heading" className="max-w-6xl mx-auto space-y-5 print:space-y-3.5">
+      {/* Membrete oficial visible únicamente al imprimir / guardar PDF */}
+      <div className="hidden print:flex items-center justify-between gap-4 pb-3 border-b-2 border-agro-primary">
+        <div className="flex items-center gap-2.5">
+          <span className="h-9 w-9 rounded-full bg-agro-primary-dark text-white flex items-center justify-center shrink-0">
+            <Sprout className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="leading-tight">
+            <p className="text-base font-bold text-agro-primary-dark tracking-tight">
+              AgroDiagnóstico
+            </p>
+            <p className="text-[11px] font-medium text-agro-muted">
+              Reporte de apoyo fitosanitario · Cultivo de papa
+            </p>
+          </div>
+        </div>
+        <div className="text-right text-[11px] text-agro-muted leading-snug">
+          <p className="font-mono font-semibold text-agro-ink">Ref. {shortRef}</p>
+          <p>Emitido: {formatDateTimeEs(detail.updated_at)}</p>
+        </div>
+      </div>
+
       {/* Barra superior de navegación */}
       <div className="flex flex-wrap items-center justify-between gap-3 print-hide">
         <Link
@@ -603,9 +646,9 @@ export function DiagnosisDetailPage({
 
       {/* NIVEL 1: Hero Ejecutivo (Fotografía interactiva + Veredicto + Acciones principales) */}
       <article className="rounded-[24px] bg-agro-surface border border-agro-border/90 shadow-sm overflow-hidden print-avoid-break">
-        <div className="grid grid-cols-1 lg:grid-cols-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 print-hero-grid">
           {/* Columna izquierda: Fotografía privada con Zoom + metadatos temporales */}
-          <div className="lg:col-span-5 bg-agro-bg/65 p-5 sm:p-6 flex flex-col justify-between gap-4 border-b lg:border-b-0 lg:border-r border-agro-border">
+          <div className="lg:col-span-5 bg-agro-bg/65 p-5 sm:p-6 flex flex-col justify-between gap-4 border-b lg:border-b-0 lg:border-r border-agro-border print-hero-left">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <StatusBadge status={detail.status} />
@@ -649,7 +692,7 @@ export function DiagnosisDetailPage({
           </div>
 
           {/* Columna derecha: Veredicto / Estado actual */}
-          <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between gap-5" aria-live="polite">
+          <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between gap-5 print-hero-right" aria-live="polite">
             {/* VARIANTE 1: PENDIENTE */}
             {detail.status === 'PENDIENTE' ? (
               <div className="space-y-5">
@@ -957,8 +1000,8 @@ export function DiagnosisDetailPage({
 
       {/* NIVEL 2: Plan de Acción en Bento de 2 columnas (solo COMPLETADO) */}
       {isCompletedReady && completedResult ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="space-y-4 print:space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 print-keep-with-next">
             <h2 className="text-lg font-bold text-agro-ink flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-agro-primary" aria-hidden="true" />
               <span>Orientación revisada</span>
@@ -975,25 +1018,25 @@ export function DiagnosisDetailPage({
           </div>
 
           {hasBentoGuidance ? (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start print-bento-grid">
               {biologicalCard ? (
                 <>
-                  <div className="space-y-5">
+                  <div className="space-y-5 print:space-y-3">
                     {fieldGuideCard}
                     {culturalCard}
                   </div>
-                  <div className="space-y-5">
+                  <div className="space-y-5 print:space-y-3">
                     {preventiveCard}
                     {biologicalCard}
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="space-y-5">
+                  <div className="space-y-5 print:space-y-3">
                     {fieldGuideCard}
                     {preventiveCard}
                   </div>
-                  <div className="space-y-5">{culturalCard}</div>
+                  <div className="space-y-5 print:space-y-3">{culturalCard}</div>
                 </>
               )}
             </div>
@@ -1004,8 +1047,8 @@ export function DiagnosisDetailPage({
           ) : null}
 
           {/* NIVEL 3: Fuentes, Trazabilidad, Valoración y Aviso orientativo */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-7 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start print-footer-grid">
+            <div className="lg:col-span-7 space-y-4 print:space-y-3">
               {catalogRec && describedSources.length > 0 ? (
                 <div className="rounded-2xl bg-agro-surface border border-agro-border p-5 space-y-2.5 shadow-sm print-avoid-break">
                   <h3 className="text-xs font-bold uppercase tracking-wide text-agro-muted">
@@ -1046,7 +1089,10 @@ export function DiagnosisDetailPage({
               ) : null}
 
               {/* Trazabilidad técnica del modelo (RF-28) */}
-              <details className="rounded-2xl border border-agro-border bg-agro-surface p-4 text-xs text-agro-muted shadow-sm print-avoid-break">
+              <details
+                ref={traceabilityRef}
+                className="rounded-2xl border border-agro-border bg-agro-surface p-4 text-xs text-agro-muted shadow-sm print-avoid-break"
+              >
                 <summary className="cursor-pointer font-semibold text-agro-ink flex items-center gap-2 select-none">
                   <Cpu className="h-4 w-4 text-agro-primary shrink-0" aria-hidden="true" />
                   <span>Trazabilidad técnica del análisis</span>

@@ -20,22 +20,14 @@ import { AuthenticatedImage } from '../../shared/ui/AuthenticatedImage';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 
-const STATUS_FILTERS: { value: 'ALL' | DiagnosisStatus; label: string }[] = [
-  { value: 'ALL', label: 'Todos los estados' },
+const QUICK_STATUS_PILLS: { value: 'ALL' | DiagnosisStatus; label: string }[] = [
+  { value: 'ALL', label: 'Todos' },
   { value: 'COMPLETADO', label: 'Completado' },
   { value: 'NO_CONCLUYENTE', label: 'No concluyente' },
   { value: 'PROCESANDO', label: 'Procesando' },
   { value: 'PENDIENTE', label: 'Pendiente' },
   { value: 'FALLIDO', label: 'Fallido' },
   { value: 'CANCELADO', label: 'Cancelado' },
-];
-
-const QUICK_STATUS_PILLS: { value: 'ALL' | DiagnosisStatus; label: string }[] = [
-  { value: 'ALL', label: 'Todos' },
-  { value: 'COMPLETADO', label: 'Completado' },
-  { value: 'NO_CONCLUYENTE', label: 'No concluyente' },
-  { value: 'PROCESANDO', label: 'Procesando' },
-  { value: 'FALLIDO', label: 'Fallido' },
 ];
 
 const REASON_LABELS: Record<string, string> = {
@@ -184,23 +176,19 @@ export function AdminDiagnosesPage({ client = httpClient }: { client?: AgroHttpC
         </button>
       </div>
 
-      {/* Franja compacta de política de privacidad y auditoría */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-white shadow-sm">
-        <div className="flex items-start sm:items-center gap-3">
-          <span className="h-9 w-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-            <Lock className="h-4 w-4 text-[#9CE3AE]" aria-hidden="true" />
-          </span>
-          <div className="space-y-0.5">
-            <p className="text-sm font-semibold text-white">
-              Política de privacidad y auditoría de fotografías
-            </p>
-            <p className="text-xs text-white/80 leading-relaxed">
-              Esta tabla no descarga imágenes automáticamente. Al abrir una fotografía se registra
-              un evento <code className="px-1.5 py-0.5 rounded bg-white/10 text-[#C8F3D2] font-mono text-[11px]">ADMIN_VIEW_DIAGNOSIS_IMAGE</code> en auditoría.
-            </p>
-          </div>
+      {/* Nota compacta de política D-19 */}
+      <div className="rounded-xl bg-agro-surface border border-agro-border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-agro-muted">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Lock className="h-4 w-4 text-agro-primary shrink-0" aria-hidden="true" />
+          <p className="leading-relaxed">
+            Sin descarga automática de fotos. Cada apertura registra{' '}
+            <code className="px-1.5 py-0.5 rounded bg-agro-bg border border-agro-border/80 font-mono text-[11px] text-agro-ink">
+              ADMIN_VIEW_DIAGNOSIS_IMAGE
+            </code>{' '}
+            en auditoría.
+          </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#C8F3D2] whitespace-nowrap self-start sm:self-center">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-agro-primary-soft text-agro-primary-dark text-[11px] font-semibold whitespace-nowrap">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
           Solo metadatos
         </span>
@@ -237,43 +225,26 @@ export function AdminDiagnosesPage({ client = httpClient }: { client?: AgroHttpC
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="admin-diag-status" className="sr-only">
-                Filtrar por estado
-              </label>
-              <select
-                id="admin-diag-status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | DiagnosisStatus)}
-                className="min-h-touch px-3 py-2 rounded-xl border border-agro-border bg-agro-surface text-sm text-agro-ink"
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="min-h-touch px-3 py-2 rounded-xl text-xs font-semibold text-agro-primary-dark hover:bg-agro-primary-soft/60 transition-colors self-start md:self-auto"
               >
-                {STATUS_FILTERS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              {hasActiveFilters ? (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="min-h-touch px-3 py-2 rounded-xl text-xs font-semibold text-agro-primary-dark hover:bg-agro-primary-soft/60 transition-colors"
-                >
-                  Limpiar filtros
-                </button>
-              ) : null}
-            </div>
+                Limpiar filtros
+              </button>
+            ) : null}
           </div>
 
-          {/* Píldoras rápidas de estado */}
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtro rápido por estado">
+          {/* Filtro único por estado */}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por estado">
             {QUICK_STATUS_PILLS.map((pill) => {
               const active = statusFilter === pill.value;
               return (
                 <button
                   key={pill.value}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setStatusFilter(pill.value)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                     active

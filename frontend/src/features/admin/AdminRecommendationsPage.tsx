@@ -261,6 +261,11 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
     return map;
   }, [items]);
 
+  const missingActiveCodes = useMemo(
+    () => PROBLEM_CODES.filter((code) => !activeByCode.has(code)),
+    [activeByCode],
+  );
+
   const selected =
     visibleItems.find((item) => item.id === selectedId) ?? visibleItems[0] ?? null;
 
@@ -284,9 +289,17 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
               Recomendaciones versionadas
             </h1>
             {!loading && !error ? (
-              <span className="px-3 py-1 rounded-full bg-agro-primary-soft text-agro-primary-dark text-xs font-bold tabular-nums">
-                {items.length} {items.length === 1 ? 'versión' : 'versiones'}
-              </span>
+              <>
+                <span className="px-3 py-1 rounded-full bg-agro-primary-soft text-agro-primary-dark text-xs font-bold tabular-nums">
+                  {items.length} {items.length === 1 ? 'versión' : 'versiones'}
+                </span>
+                {problemFilter === 'ALL' ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-agro-surface border border-agro-border text-xs font-semibold text-agro-ink tabular-nums">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-agro-primary" aria-hidden="true" />
+                    Cobertura: {activeByCode.size}/{PROBLEM_CODES.length} activas
+                  </span>
+                ) : null}
+              </>
             ) : null}
           </div>
           <p className="text-sm text-agro-muted">
@@ -316,31 +329,27 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
         </div>
       </div>
 
-      {/* Franja compacta de política editorial */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#16291D] via-[#1B3524] to-[#122217] border border-[#2D553B] px-4 py-3.5 sm:px-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-white shadow-sm">
-        <div className="flex items-start sm:items-center gap-3">
-          <span className="h-9 w-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-            <ShieldCheck className="h-4 w-4 text-[#9CE3AE]" aria-hidden="true" />
+      {/* Aviso compacto de condiciones aún sin guía activa */}
+      {!loading && !error && problemFilter === 'ALL' && visibleItems.length > 0 && missingActiveCodes.length > 0 ? (
+        <div className="rounded-xl bg-agro-surface border border-agro-border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <span className="font-semibold text-agro-ink">
+            Sin guía activa ({missingActiveCodes.length}):
           </span>
-          <div className="space-y-0.5">
-            <p className="text-sm font-semibold text-white">
-              Criterios obligatorios antes de publicar orientación
-            </p>
-            <p className="text-xs text-white/80 leading-relaxed">
-              Toda versión exige fuentes bibliográficas verificables y evidencia de revisión humana.
-              No incluyas dosis ni tratamientos químicos sin respaldo aprobado.
-            </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {missingActiveCodes.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => openCreateForCondition(code)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-agro-primary/30 bg-agro-primary-soft/35 text-agro-primary-dark hover:bg-agro-primary-soft font-semibold transition-colors"
+              >
+                <Plus className="h-3 w-3" aria-hidden="true" />
+                <span>{getConditionLabel(code)}</span>
+              </button>
+            ))}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#C8F3D2]">
-            Citas verificadas
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#C8F3D2]">
-            Revisión humana
-          </span>
-        </div>
-      </div>
+      ) : null}
 
       {actionSuccess ? <AlertBanner variant="success" message={actionSuccess} /> : null}
       {actionError ? (
@@ -610,6 +619,14 @@ export function AdminRecommendationsPage({ client = httpClient }: { client?: Agr
         onClose={() => setCreateOpen(false)}
       >
         <form onSubmit={handleCreate} noValidate className="space-y-3.5 text-sm">
+          <div className="rounded-xl bg-agro-primary-soft/45 border border-agro-primary/20 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-agro-ink">
+            <ShieldCheck className="h-4 w-4 text-agro-primary shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="leading-relaxed">
+              Toda versión exige <strong>fuentes bibliográficas verificables</strong> y{' '}
+              <strong>revisión humana</strong>. No incluyas dosis ni tratamientos químicos sin
+              respaldo aprobado.
+            </p>
+          </div>
           <div className="space-y-1">
             <label htmlFor="rec-problem-code" className="block font-semibold text-agro-ink">
               Condición agrícola
