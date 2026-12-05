@@ -151,9 +151,9 @@ def main() -> int:
             payload = json.loads(path.read_text(encoding="utf-8"))
             g0_version = payload.get("governance", {}).get("g0_protocol_version")
             if g0_version == "1.5.0-academic-local":
-                if os.environ.get("APP_ENV", "").strip().lower() != "local":
+                if os.environ.get("APP_ENV", "").strip().lower() not in {"local", "production"}:
                     raise ValueError(
-                        "CLI_IMPORT_SCOPE: 1.5.0-academic-local solo esta permitido con APP_ENV=local"
+                        "CLI_IMPORT_SCOPE: 1.5.0-academic-local solo esta permitido con APP_ENV=local o production"
                     )
             elif g0_version != "1.2.0":
                 raise ValueError("CLI_IMPORT_SCOPE: solo el piloto G0 v1.2.0 puede importarse")

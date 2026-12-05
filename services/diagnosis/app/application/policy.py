@@ -175,9 +175,9 @@ def import_publication_policy(
         evidence = verify_pilot_policy_evidence(
             policy_data, release_bundle_path, g2_approval_path)
     elif g0_version == "1.5.0-academic-local":
-        if os.environ.get("APP_ENV", "").strip().lower() != "local":
+        if os.environ.get("APP_ENV", "").strip().lower() not in {"local", "production"}:
             raise ValueError(
-                "ACADEMIC_LOCAL_SCOPE_VIOLATION: 1.5.0-academic-local solo permitido con APP_ENV=local"
+                "ACADEMIC_LOCAL_SCOPE_VIOLATION: 1.5.0-academic-local solo permitido con APP_ENV=local o production"
             )
         if release_bundle_path is None or not Path(release_bundle_path).is_file():
             raise ValueError("EVIDENCE_MISSING: --release-bundle obligatorio para 1.5.0-academic-local")

@@ -45,6 +45,8 @@ def _build_s3_client(connect_timeout: int = 3, read_timeout: int = 5, max_attemp
         read_timeout=read_timeout,
         retries={"max_attempts": max_attempts},
         s3={"addressing_style": "path"},
+        request_checksum_calculation="when_required",
+        response_checksum_validation="when_required",
     )
 
     return boto3.client(

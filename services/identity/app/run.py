@@ -22,8 +22,8 @@ def main():
             except Exception:
                 print("configuration_invalid: " + key, flush=True)
                 return 1
-    if os.environ["APP_ENV"] != "local":
-        print("configuration_invalid: APP_ENV (only local scaffold)", flush=True)
+    if os.environ["APP_ENV"] not in {"local", "production"}:
+        print("configuration_invalid: APP_ENV (allowed: local, production)", flush=True)
         return 1
     try:
         from app.infrastructure.tokens import TokenManager

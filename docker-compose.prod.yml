@@ -1,0 +1,159 @@
+# Override de producción para AgroDiagnóstico V1 (AWS EC2 t3.medium + Cloudflare R2 + Origin CA Full strict).
+#
+# Uso en el servidor de producción:
+#   docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml --profile ml-real --profile assistant up -d --build --wait
+#
+# Diferencias clave respecto al perfil local (ver docs/adr/0022-despliegue-produccion-aws-ec2-cloudflare-r2.md):
+# - Sustituye SeaweedFS local (`s3`, `s3-bootstrap`) por Cloudflare R2 privado vía HTTPS.
+# - Publica Nginx en 80/443 con TLS extremo a extremo (Cloudflare Origin CA, modo Full strict).
+# - Activa inferencia real v1.5.0 (EfficientNet-B0 soup_b0_r13) y asistente Gemini desacoplado.
+# - Garantiza `restart: unless-stopped` y rotación de logs JSON (10m x 3) en los 16 servicios permanentes.
+
+x-prod-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Desactivar almacenamiento S3 local (en producción las fotografías privadas viven en Cloudflare R2)
+  s3:
+    profiles: [local-s3]
+  s3-bootstrap:
+    profiles: [local-s3]
+
+  postgres:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  rabbitmq:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  redis:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  identity:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  identity-publisher:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  diagnosis:
+    restart: unless-stopped
+    logging: *prod-logging
+    environment:
+      REAL_INFERENCE_AUTHORIZED: "true"
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:?S3_ENDPOINT_URL required for Cloudflare R2}
+      S3_REGION: ${S3_REGION:-auto}
+    volumes:
+      - type: bind
+        source: ${MODEL_BUNDLE_DIR:-./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13}
+        target: /models/release
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - persistence
+      - application
+      - edge
+    depends_on: !override
+      diagnosis-migrate:
+        condition: service_completed_successfully
+      rabbit-bootstrap:
+        condition: service_completed_successfully
+
+  diagnosis-publisher:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  diagnosis-consumer:
+    restart: unless-stopped
+    logging: *prod-logging
+    environment:
+      APP_ENV: production
+      ENABLE_SIMULATED_INFERENCE: "false"
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:?S3_ENDPOINT_URL required for Cloudflare R2}
+      S3_REGION: ${S3_REGION:-auto}
+    networks:
+      - persistence
+      - edge
+    depends_on: !override
+      diagnosis-migrate:
+        condition: service_completed_successfully
+      rabbit-bootstrap:
+        condition: service_completed_successfully
+
+  diagnosis-recovery:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  ai_inference:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  ai_inference-publisher:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  ai_inference-worker-real:
+    restart: unless-stopped
+    logging: *prod-logging
+    environment:
+      REAL_INFERENCE_AUTHORIZED: "true"
+      MODEL_BUNDLE_FORMAT: v150
+      MODEL_BUNDLE_PATH: /models/release/model-bundle.json
+      MODEL_BUNDLE_SHA256: 99e3f10d196a64cbd202f3df0422c1c84dd41462e95873cf419059f1b216d9f3
+      MODEL_APPROVAL_SHA256: ""
+      V150_ALLOW_HEALTHY_CLASS: "true"
+      V150_HEALTHY_MIN_CONFIDENCE: "0.85"
+    volumes: !override
+      - type: bind
+        source: ${MODEL_BUNDLE_DIR:-./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13}
+        target: /models/release
+        read_only: true
+        bind:
+          create_host_path: false
+
+  notification:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  notification-consumer:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  assistant:
+    restart: unless-stopped
+    logging: *prod-logging
+
+  nginx:
+    restart: unless-stopped
+    logging: *prod-logging
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - type: bind
+        source: ./infra/nginx/prod.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+      - type: bind
+        source: ${SSL_CERT_PATH:?SSL_CERT_PATH required (Cloudflare Origin CA cert)}
+        target: /etc/nginx/certs/origin.crt
+        read_only: true
+      - type: bind
+        source: ${SSL_KEY_PATH:?SSL_KEY_PATH required (Cloudflare Origin CA private key)}
+        target: /etc/nginx/certs/origin.key
+        read_only: true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q -O /dev/null http://127.0.0.1:8080/nginx-ready
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 5s

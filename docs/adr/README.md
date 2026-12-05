@@ -10,3 +10,4 @@ Decisiones operativas del Incremento 5:
 - [ADR-0019 · AgroBot V2: Copiloto contextual, resúmenes operativos de solo lectura y dictado por voz](0019-agrobot-copiloto-contextual-y-voz.md)
 - [ADR-0020 · Verificación obligatoria de correo electrónico (A1) y entrega SMTP transaccional con Brevo](0020-verificacion-correo-y-entrega-smtp-brevo.md)
 - [ADR-0021 · Autenticación híbrida con Google (OIDC / Google Identity Services)](0021-autenticacion-hibrida-con-google-oidc.md)
+- [ADR-0022 · Despliegue en producción sobre AWS EC2, Cloudflare Full (strict) y Cloudflare R2](0022-despliegue-produccion-aws-ec2-cloudflare-r2.md)
