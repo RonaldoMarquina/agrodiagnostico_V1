@@ -6,10 +6,10 @@
 #   crontab -e
 #   30 3 * * * /opt/agrodiagnostico/scripts/backup_postgres_prod.sh >> /var/log/agrodiagnostico-backup.log 2>&1
 #
-# Restauración de emergencia (ejemplo para `diagnosis_db`):
-#   gunzip -c /opt/agrodiagnostico/backups/postgres/YYYYMMDD_HHMMSS_diagnosis_db.sql.gz \
+# Restauración de emergencia (ejemplo para `diagnosis`):
+#   gunzip -c /opt/agrodiagnostico/backups/postgres/YYYYMMDD_HHMMSS_diagnosis.sql.gz \
 #     | docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml exec -T postgres \
-#       psql -U postgres -d diagnosis_db
+#       psql -U postgres -d diagnosis
 
 set -euo pipefail
 
@@ -17,7 +17,7 @@ REPO_DIR="${REPO_DIR:-/opt/agrodiagnostico}"
 ENV_FILE="${ENV_FILE:-${REPO_DIR}/.env.prod}"
 BACKUP_DIR="${BACKUP_DIR:-${REPO_DIR}/backups/postgres}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
-DATABASES=("identity_db" "diagnosis_db" "ai_inference_db" "notification_db")
+DATABASES=("identity" "diagnosis" "ai_inference" "notification")
 
 mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"

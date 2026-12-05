@@ -11,9 +11,9 @@ variable "project_name" {
 }
 
 variable "instance_type" {
-  description = "Tipo de instancia EC2 (t3.medium = 2 vCPU / 4 GiB RAM)."
+  description = "Tipo de instancia EC2 elegible Free Tier (m7i-flex.large = 2 vCPU / 8 GiB RAM x86_64)."
   type        = string
-  default     = "t3.medium"
+  default     = "m7i-flex.large"
 }
 
 variable "root_volume_size_gb" {
