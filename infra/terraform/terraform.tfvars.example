@@ -1,0 +1,11 @@
+# Copiar a terraform.tfvars (ignorado por Git) o pasar mediante -var.
+aws_region          = "us-east-1"
+project_name        = "agrodiagnostico-prod"
+instance_type       = "t3.medium"
+root_volume_size_gb = 30
+
+# Reemplaza con tu IP pública exacta seguida de /32 (ej. "190.236.10.25/32")
+admin_ssh_cidr = "1.2.3.4/32"
+
+# Reemplaza con el contenido de tu llave pública ~/.ssh/agrodiagnostico_prod.pub
+ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... ronaldo@agrodiagnostico"
