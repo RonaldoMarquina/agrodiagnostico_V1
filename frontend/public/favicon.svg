@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AgroDiagnóstico">
+  <defs>
+    <linearGradient id="agroBg" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#388E3C" />
+      <stop offset="55%" stop-color="#2E7D32" />
+      <stop offset="100%" stop-color="#1B5E20" />
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#agroBg)" />
+  <circle cx="32" cy="32" r="28.5" fill="none" stroke="#A5D6A7" stroke-opacity="0.35" stroke-width="1.5" />
+  <g fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Tallo central -->
+    <path d="M32 48V28" />
+    <!-- Hoja izquierda -->
+    <path d="M32 34C22 34 17 28 17 20C25 20 32 25 32 34Z" fill="#FFFFFF" fill-opacity="0.18" />
+    <!-- Hoja derecha más alta -->
+    <path d="M32 29C42 29 47 23 47 15C39 15 32 20 32 29Z" fill="#FFFFFF" fill-opacity="0.28" />
+    <!-- Base sutil de suelo -->
+    <path d="M23 48H41" stroke-opacity="0.85" />
+  </g>
+</svg>
