@@ -7,10 +7,12 @@ contracts/events/DiagnosisAnalyzed.v1.schema.json.
 
 from __future__ import annotations
 
+import atexit
 import math
 import multiprocessing
 import os
 from pathlib import Path
+import threading
 import time
 from typing import Any
 import uuid
@@ -138,36 +140,146 @@ class V150ModelInferenceAdapter:
         }
 
 
-def _v150_inference_process(
-    send,
+def _v150_persistent_worker(
+    req_rx,
+    res_tx,
     bundle_path: str,
     expected_sha256: str,
-    diagnosis_id: uuid.UUID,
-    image_bytes: bytes,
-    identified_crop: str | None,
 ) -> None:
     try:
+        try:
+            torch.set_num_threads(max(1, min(2, os.cpu_count() or 1)))
+        except Exception:
+            pass
         adapter = V150ModelInferenceAdapter.from_bundle_file(Path(bundle_path), expected_sha256)
-        send.send(("ok", adapter.run_inference(diagnosis_id, image_bytes, identified_crop=identified_crop)))
+        res_tx.send(("ready", None))
     except Exception:
-        send.send(("error", "v1.5.0 inference process failed"))
+        try:
+            res_tx.send(("init_error", "v1.5.0 inference worker failed to load bundle"))
+        except Exception:
+            pass
+        return
+    try:
+        while True:
+            try:
+                payload = req_rx.recv()
+            except EOFError:
+                break
+            if payload is None:
+                break
+            diagnosis_id, image_bytes, identified_crop = payload
+            try:
+                outcome = adapter.run_inference(
+                    diagnosis_id,
+                    image_bytes,
+                    identified_crop=identified_crop,
+                )
+                res_tx.send(("ok", outcome))
+            except Exception:
+                res_tx.send(("error", "v1.5.0 inference process failed"))
     finally:
-        send.close()
+        try:
+            req_rx.close()
+        except Exception:
+            pass
+        try:
+            res_tx.close()
+        except Exception:
+            pass
 
 
 class BoundedV150InferenceAdapter:
-    """Subprocess-bounded CPU adapter so over-budget inference never stalls lease heartbeats."""
+    """Warm persistent subprocess CPU adapter bounded by wall-time budget.
+
+    Keeps torch and the verified v1.5.0 EfficientNet-B0 weights warm in a dedicated
+    isolated child process (~40ms/photo instead of ~12s per cold spawn) while still
+    allowing strict kill+respawn if any request exceeds its CPU wall-time budget.
+    """
 
     requires_identified_crop = True
 
     def __init__(self, bundle_path: Path, expected_sha256: str, timeout_seconds: float = 20.0):
         if not math.isfinite(timeout_seconds) or not 1 <= timeout_seconds <= 25:
             raise ValueError("v1.5.0 inference timeout must be within 1–25 seconds")
-        # Fail closed at startup before subscribing to queues
-        V150ModelInferenceAdapter.from_bundle_file(bundle_path, expected_sha256)
         self.bundle_path = Path(bundle_path)
         self.expected_sha256 = expected_sha256
         self.timeout_seconds = timeout_seconds
+        self._lock = threading.Lock()
+        self._process: Any = None
+        self._req_tx: Any = None
+        self._res_rx: Any = None
+        # Fail closed at startup before subscribing to queues
+        self._ensure_started()
+        atexit.register(self.close)
+
+    def _shutdown_process(self, *, force: bool = False) -> None:
+        proc = self._process
+        req_tx = self._req_tx
+        res_rx = self._res_rx
+        self._process = None
+        self._req_tx = None
+        self._res_rx = None
+
+        if req_tx is not None:
+            if not force:
+                try:
+                    req_tx.send(None)
+                except Exception:
+                    pass
+            try:
+                req_tx.close()
+            except Exception:
+                pass
+        if res_rx is not None:
+            try:
+                res_rx.close()
+            except Exception:
+                pass
+        if proc is not None:
+            if not force:
+                proc.join(timeout=2)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=2)
+                if proc.is_alive():
+                    proc.kill()
+                    proc.join(timeout=2)
+
+    def close(self) -> None:
+        with self._lock:
+            self._shutdown_process(force=False)
+
+    def _ensure_started(self) -> None:
+        if self._process is not None and self._process.is_alive():
+            return
+        self._shutdown_process(force=True)
+        context = multiprocessing.get_context("spawn")
+        req_rx, req_tx = context.Pipe(duplex=False)
+        res_rx, res_tx = context.Pipe(duplex=False)
+        process = context.Process(
+            target=_v150_persistent_worker,
+            args=(req_rx, res_tx, str(self.bundle_path), self.expected_sha256),
+            daemon=True,
+        )
+        process.start()
+        req_rx.close()
+        res_tx.close()
+        self._process = process
+        self._req_tx = req_tx
+        self._res_rx = res_rx
+
+        startup_budget = max(30.0, self.timeout_seconds * 2.0)
+        if not res_rx.poll(startup_budget):
+            self._shutdown_process(force=True)
+            raise RuntimeError("v1.5.0 inference worker timed out during startup")
+        try:
+            status, detail = res_rx.recv()
+        except (EOFError, OSError) as exc:
+            self._shutdown_process(force=True)
+            raise RuntimeError("v1.5.0 inference worker crashed during startup") from exc
+        if status != "ready":
+            self._shutdown_process(force=True)
+            raise RuntimeError(str(detail or "v1.5.0 inference worker failed to initialize"))
 
     def run_inference(
         self,
@@ -181,29 +293,24 @@ class BoundedV150InferenceAdapter:
         if not isinstance(image_bytes, bytes) or not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
             return V150ModelInferenceAdapter._abstain("BAD_IMAGE")
 
-        context = multiprocessing.get_context("spawn")
-        receive, send = context.Pipe(duplex=False)
-        process = context.Process(
-            target=_v150_inference_process,
-            args=(send, str(self.bundle_path), self.expected_sha256, diagnosis_id, image_bytes, identified_crop),
-            daemon=True,
-        )
-        try:
-            process.start()
-            send.close()
-            if not receive.poll(self.timeout_seconds):
+        with self._lock:
+            self._ensure_started()
+            try:
+                self._req_tx.send((diagnosis_id, image_bytes, identified_crop))
+            except (BrokenPipeError, OSError) as exc:
+                self._shutdown_process(force=True)
+                raise RuntimeError("v1.5.0 inference process failed") from exc
+
+            if not self._res_rx.poll(self.timeout_seconds):
+                self._shutdown_process(force=True)
                 raise TimeoutError("v1.5.0 inference exceeded its CPU wall-time budget")
-            status, result = receive.recv()
-            process.join(timeout=1)
-            if status != "ok" or process.exitcode != 0:
+
+            try:
+                status, result = self._res_rx.recv()
+            except (EOFError, OSError) as exc:
+                self._shutdown_process(force=True)
+                raise RuntimeError("v1.5.0 inference process failed") from exc
+
+            if status != "ok":
                 raise RuntimeError("v1.5.0 inference process failed")
             return result
-        finally:
-            if process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
-                if process.is_alive():
-                    process.kill()
-                    process.join(timeout=2)
-            receive.close()
-            send.close()
