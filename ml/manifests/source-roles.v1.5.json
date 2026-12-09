@@ -302,9 +302,9 @@
       "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
       "observed": true,
       "eligible_for_future_external": false,
-      "training_admission": "EXCLUDED_OBSERVED_EXTERNAL_PANEL",
+      "training_admission": "RUN14_DEVELOPMENT_TRAIN_210_FIELD_SPECIMENS_AFTER_OBSERVATION",
       "historical_evaluation_sha256": "21bd28028544a59c7ab484f08c8ad74772dfa58750ee0c5fdf3eb9be2696f525",
-      "reason": "Consumida en intento único académico v1.5.0-external-mobile-250 (50 EARLYBLT, 50 LATEBLT, 50 HEALTHY; 0 fugas SHA-256/dHash). Resultado ACADEMIC_FAIL (2/8): 0/50 falsas publicaciones en sanas, pero falla severa en discriminación temprana/tardía (2/50 temprano, 10/50 tardío, 36/48 confusión cruzada y 51/100 abstenciones). No reutilizable como EXTERNAL futuro."
+      "reason": "Consumida en intento único académico v1.5.0-external-mobile-250 (50 EARLYBLT, 50 LATEBLT, 50 HEALTHY; 0 fugas SHA-256/dHash). Resultado ACADEMIC_FAIL (2/8). Posteriormente, con autorización del responsable, sus 210 fotos CC-BY-4.0 PREFLIGHT_PASS sobre suelo natural (71 EARLY, 68 LATE, 71 HEALTHY) se admiten exclusivamente en TRAIN run-14. No reutilizable como EXTERNAL futuro."
     },
     "10.5281/zenodo.21893516": {
       "role": "ACADEMIC_EXTERNAL_OBSERVED",
@@ -312,9 +312,9 @@
       "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
       "observed": true,
       "eligible_for_future_external": false,
-      "training_admission": "RUN12_DEVELOPMENT_TRAIN_40_SPECIMENS_AFTER_OBSERVATION",
+      "training_admission": "RUN12_AND_RUN14_DEVELOPMENT_TRAIN_110_SPECIMENS_AFTER_OBSERVATION",
       "historical_evaluation_sha256": "21bd28028544a59c7ab484f08c8ad74772dfa58750ee0c5fdf3eb9be2696f525",
-      "reason": "Consumida en intento único académico v1.5.0-external-mobile-250 (100 especímenes únicos: 99/100 NO_CONCLUYENTE, 1/100 falsa publicación). Posteriormente 40 especímenes únicos (10 por subclase, CC BY 4.0) fueron admitidos exclusivamente en TRAIN run-12 con autorización del responsable. No reutilizable como EXTERNAL futuro."
+      "reason": "Consumida en intento único académico v1.5.0-external-mobile-250 (100 especímenes únicos: 99/100 NO_CONCLUYENTE, 1/100 falsa publicación). Posteriormente 40 especímenes únicos en run-12 y los 70 restantes PREFLIGHT_PASS en run-14 (CC BY 4.0) fueron admitidos exclusivamente en TRAIN con autorización del responsable. No reutilizable como EXTERNAL futuro."
     },
     "10.5281/zenodo.22056372": {
       "role": "EXTERNAL_RESERVE_SECONDARY_OTHER_CROP",
@@ -391,6 +391,24 @@
       "training_admission": "RUN12_DEVELOPMENT_TRAIN_56_OBSERVERS_AFTER_OBSERVATION",
       "historical_evaluation_sha256": "f0e016b78519e2d38fbe96409b0c94acd9751770b4663659e49c141c9de5b524",
       "reason": "50 fotos CC0/CC-BY de Solanum tuberosum sano en exterior consumidas en v1.5.0-external-clean-v2-250 (1/50=2 % falsa publicación). Posteriormente sus 56 observadores limpios fueron admitidos exclusivamente en TRAIN run-12 con autorización del responsable. No reutilizable como EXTERNAL futuro."
+    },
+    "10.17632/3j4nfkvp2n.1": {
+      "role": "HISTORICAL_V143_EXTERNAL_OBSERVED",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "observed": true,
+      "eligible_for_future_external": false,
+      "training_admission": "RUN14_DEVELOPMENT_TRAIN_NATURAL_FIELD_ONLY_AFTER_HISTORICAL_OBSERVATION",
+      "reason": "PLDD Uttar Pradesh (CC BY 4.0), ya consumida en el ciclo cerrado v1.4.3. En run-14 se admiten exclusivamente en TRAIN las tomas naturales en campo/mano sin barras negras de captura ni cartulina blanca, verificando 0 solapamiento SHA-256/dHash<=6/split_group con VAL_CAL, VAL_DEC, Campo 84 y Lemberge."
+    },
+    "10.17632/w56xxnykcc.1": {
+      "role": "HISTORICAL_V143_EXTERNAL_OBSERVED",
+      "revision": "1",
+      "scope": "ENTIRE_SOURCE_FAMILY_AND_DERIVATIVES",
+      "observed": true,
+      "eligible_for_future_external": false,
+      "training_admission": "RUN14_DEVELOPMENT_TRAIN_NATURAL_FIELD_ONLY_AFTER_HISTORICAL_OBSERVATION",
+      "reason": "CornLeaf Manabí (CC BY 4.0), ya consumida en el ciclo cerrado v1.4.3. En run-14 se admiten exclusivamente en TRAIN como OTHER_CROP las hojas de maíz en campo natural excluyendo fondos azules de estudio, verificando 0 solapamiento SHA-256/dHash<=6/split_group con VAL_CAL, VAL_DEC, Campo 84 y Lemberge."
     }
   }
 }

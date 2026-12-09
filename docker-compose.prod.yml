@@ -6,7 +6,7 @@
 # Diferencias clave respecto al perfil local (ver docs/adr/0022-despliegue-produccion-aws-ec2-cloudflare-r2.md):
 # - Sustituye SeaweedFS local (`s3`, `s3-bootstrap`) por Cloudflare R2 privado vía HTTPS.
 # - Publica Nginx en 80/443 con TLS extremo a extremo (Cloudflare Origin CA, modo Full strict).
-# - Activa inferencia real v1.5.0 (EfficientNet-B0 soup_b0_r13) y asistente Gemini desacoplado.
+# - Activa inferencia real v1.5.0 (EfficientNet-B0 soup_b0_r14) y asistente Gemini desacoplado.
 # - Garantiza `restart: unless-stopped` y rotación de logs JSON (10m x 3) en los 16 servicios permanentes.
 
 x-prod-logging: &prod-logging
@@ -51,7 +51,7 @@ services:
       S3_REGION: ${S3_REGION:-auto}
     volumes:
       - type: bind
-        source: ${MODEL_BUNDLE_DIR:-./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13}
+        source: ${MODEL_BUNDLE_DIR:-./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r14}
         target: /models/release
         read_only: true
         bind:
@@ -106,13 +106,13 @@ services:
       REAL_INFERENCE_AUTHORIZED: "true"
       MODEL_BUNDLE_FORMAT: v150
       MODEL_BUNDLE_PATH: /models/release/model-bundle.json
-      MODEL_BUNDLE_SHA256: 99e3f10d196a64cbd202f3df0422c1c84dd41462e95873cf419059f1b216d9f3
+      MODEL_BUNDLE_SHA256: 4f814d011cc7e6f9e2eeadd572e5f61b9ee3018bc76cc51292bb515405acd225
       MODEL_APPROVAL_SHA256: ""
       V150_ALLOW_HEALTHY_CLASS: "true"
-      V150_HEALTHY_MIN_CONFIDENCE: "0.85"
+      V150_HEALTHY_MIN_CONFIDENCE: "0.80"
     volumes: !override
       - type: bind
-        source: ${MODEL_BUNDLE_DIR:-./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13}
+        source: ${MODEL_BUNDLE_DIR:-./.local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r14}
         target: /models/release
         read_only: true
         bind:
