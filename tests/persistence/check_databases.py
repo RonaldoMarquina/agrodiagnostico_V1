@@ -15,7 +15,10 @@ from psycopg import sql
 
 SERVICES = ('identity', 'diagnosis', 'ai_inference', 'notification')
 EXPECTED_TABLES = {
-    'identity': {'alembic_version', 'users', 'refresh_sessions', 'password_recovery_tokens', 'audit_logs'},
+    'identity': {
+        'alembic_version', 'users', 'refresh_sessions', 'password_recovery_tokens',
+        'audit_logs', 'identity_outbox', 'email_verification_tokens',
+    },
     'diagnosis': {
         'alembic_version',
         'crops',
