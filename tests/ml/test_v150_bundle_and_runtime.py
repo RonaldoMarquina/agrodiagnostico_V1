@@ -2,12 +2,10 @@
 
 import io
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import uuid
 
 from PIL import Image
@@ -20,7 +18,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from agro_ml.v150_bundle import DEFAULT_SPEC, aspect_fit_image_to_tensor, load_v150_bundle, sha256_file
 from app.v150_runtime import V150ModelInferenceAdapter
-from app.worker import create_configured_inference_adapter
 from run_v150_field_experiment import ASPECT_FIT, field_tensor
 
 BUNDLE_PATH = ROOT / ".local/ml-v1.5.0-experiment/bundles/v1.5.0-soup-b0-r13/model-bundle.json"
@@ -45,22 +42,6 @@ class V150BundleAndRuntimeTests(unittest.TestCase):
             self.skipTest("Local v1.5.0 staged bundle not materialized")
         with self.assertRaises(ValueError):
             load_v150_bundle(BUNDLE_PATH, "0" * 64)
-
-    def test_v150_real_mode_requires_real_inference_authorized_true(self):
-        with patch.dict(
-            os.environ,
-            {
-                "INFERENCE_MODE": "real",
-                "REAL_INFERENCE_AUTHORIZED": "false",
-                "MODEL_BUNDLE_FORMAT": "v150",
-                "MODEL_BUNDLE_PATH": str(BUNDLE_PATH),
-                "MODEL_BUNDLE_SHA256": "a" * 64,
-                "ENABLE_SIMULATED_INFERENCE": "false",
-            },
-            clear=False,
-        ):
-            with self.assertRaises(RuntimeError):
-                create_configured_inference_adapter()
 
     def test_staged_soup_b0_r13_loads_and_handles_negative_guards(self):
         if not BUNDLE_PATH.is_file():

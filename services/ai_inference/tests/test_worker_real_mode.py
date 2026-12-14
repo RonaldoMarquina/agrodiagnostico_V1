@@ -335,6 +335,22 @@ class TestWorkerRealMode(unittest.TestCase):
             self.assertEqual(session.query(InferenceResult).filter_by(diagnosis_id=diag_id).count(), 1)
         engine.dispose()
 
+    def test_v150_real_mode_requires_real_inference_authorized_true(self):
+        with patch.dict(
+            os.environ,
+            {
+                "INFERENCE_MODE": "real",
+                "REAL_INFERENCE_AUTHORIZED": "false",
+                "MODEL_BUNDLE_FORMAT": "v150",
+                "MODEL_BUNDLE_PATH": str(self.bundle_file),
+                "MODEL_BUNDLE_SHA256": "a" * 64,
+                "ENABLE_SIMULATED_INFERENCE": "false",
+            },
+            clear=False,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Real inference is not authorized"):
+                create_configured_inference_adapter()
+
     def test_fixture_mode_requires_explicit_test_guard(self):
         with patch.dict(os.environ, {"INFERENCE_MODE": "fixture", "APP_ENV": "local", "ENABLE_SIMULATED_INFERENCE": "true"}):
             with self.assertRaisesRegex(RuntimeError, "Fixture runtime requires"):
