@@ -3,12 +3,17 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Optional, Tuple
+import threading
+from typing import Any, Optional, Tuple
 import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, EndpointConnectionError
 
 logger = logging.getLogger(__name__)
+_BOTO_SESSION = boto3.session.Session()
+_READINESS_LOCK = threading.Lock()
+_READINESS_CLIENT: Any = None
+_READINESS_KEY: Optional[Tuple[str, str, str, str]] = None
 
 
 class StorageError(Exception):
@@ -49,7 +54,7 @@ def _build_s3_client(connect_timeout: int = 3, read_timeout: int = 5, max_attemp
         response_checksum_validation="when_required",
     )
 
-    return boto3.client(
+    return _BOTO_SESSION.client(
         "s3",
         endpoint_url=endpoint_url,
         region_name=region,
@@ -158,12 +163,32 @@ def set_storage_adapter(adapter: Optional[S3StorageAdapter]) -> None:
 
 
 def storage_ready() -> bool:
+    global _READINESS_CLIENT, _READINESS_KEY
     try:
-        client = _build_s3_client(connect_timeout=2, read_timeout=2, max_attempts=0)
-        try:
-            client.head_bucket(Bucket=os.environ.get("S3_BUCKET", "agrodiagnostico"))
-        finally:
-            client.close()
+        creds_path = os.environ.get("S3_CREDENTIALS_FILE", "")
+        endpoint_url = os.environ.get("S3_ENDPOINT_URL", "")
+        region = os.environ.get("S3_REGION", "us-east-1")
+        bucket = os.environ.get("S3_BUCKET", "agrodiagnostico")
+        cache_key = (creds_path, endpoint_url, region, bucket)
+        with _READINESS_LOCK:
+            if _READINESS_CLIENT is None or _READINESS_KEY != cache_key:
+                if _READINESS_CLIENT is not None:
+                    try:
+                        _READINESS_CLIENT.close()
+                    except Exception:
+                        pass
+                _READINESS_CLIENT = _build_s3_client(connect_timeout=2, read_timeout=2, max_attempts=1)
+                _READINESS_KEY = cache_key
+            client = _READINESS_CLIENT
+        client.head_bucket(Bucket=bucket)
         return True
     except Exception:
+        with _READINESS_LOCK:
+            if _READINESS_CLIENT is not None:
+                try:
+                    _READINESS_CLIENT.close()
+                except Exception:
+                    pass
+                _READINESS_CLIENT = None
+                _READINESS_KEY = None
         return False

@@ -1,6 +1,7 @@
 """Private database configuration and read-only schema readiness prerequisite."""
 import os
 from pathlib import Path
+import sys
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
@@ -56,11 +57,31 @@ def get_db():
         db.close()
 
 
+_EXPECTED_HEADS: set[str] | None = None
+
+
+def _expected_heads() -> set[str]:
+    global _EXPECTED_HEADS
+    if _EXPECTED_HEADS is None:
+        heads = set(ScriptDirectory.from_config(config()).get_heads())
+        # Alembic prepend_sys_path prepends unconditionally; deduplicate sys.path once.
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for entry in sys.path:
+            if entry not in seen:
+                seen.add(entry)
+                deduped.append(entry)
+        if len(deduped) != len(sys.path):
+            sys.path[:] = deduped
+        _EXPECTED_HEADS = heads
+    return _EXPECTED_HEADS
+
+
 def schema_ready():
     """Fail closed; no DDL. Group 4 must combine this with other dependencies."""
     db = None
     try:
-        expected = set(ScriptDirectory.from_config(config()).get_heads())
+        expected = _expected_heads()
         if len(expected) != 1:
             return False
         db = engine()
