@@ -91,7 +91,8 @@ def main():
                  '-e', 'POSTGRES_USER=postgres', '-e', 'POSTGRES_DB=postgres',
                  '-e', 'POSTGRES_PASSWORD_FILE=/secrets/db_password', postgres_image])
             for _ in range(60):
-                probe = subprocess.run(['docker', 'exec', pg, 'pg_isready', '-U', 'postgres'], capture_output=True)
+                # The temporary PostgreSQL bootstrap server accepts Unix sockets only. Wait for TCP.
+                probe = subprocess.run(['docker', 'exec', pg, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], capture_output=True)
                 if probe.returncode == 0:
                     break
                 time.sleep(0.5)
