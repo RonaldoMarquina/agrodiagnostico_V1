@@ -41,3 +41,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           include-hidden-files: true
+      - name: Package verified frontend
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          test -s frontend/dist/index.html
+          test -d frontend/dist/assets
+          tar -czf "$RUNNER_TEMP/frontend.tar.gz" -C frontend/dist .
+          cd "$RUNNER_TEMP"
+          tar -tzf frontend.tar.gz > frontend.list
+          grep -qxF './index.html' frontend.list
+          grep -qE '^\./assets/.*\.js$' frontend.list
+          sha256sum frontend.tar.gz > frontend.tar.gz.sha256
+          sha256sum -c frontend.tar.gz.sha256
+      - name: Deliver versioned frontend
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frontend-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frontend.tar.gz*
+          if-no-files-found: error
+          retention-days: 14

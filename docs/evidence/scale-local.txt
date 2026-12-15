@@ -1,0 +1,58 @@
+/ 200 OK, requests per replica: [113, 127]
+/api/v1/auth/providers 200 OK, requests per replica: [120, 120]
+CREATE TABLE
+INSERT 0 100000
+CREATE INDEX
+ANALYZE
+PostgreSQL 16.15 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+Limit  (cost=274.75..274.80 rows=20 width=16) (actual time=0.170..0.173 rows=20 loops=1)
+  ->  Sort  (cost=274.75..275.00 rows=100 width=16) (actual time=0.169..0.171 rows=20 loops=1)
+        Sort Key: created_at DESC, id DESC
+        Sort Method: top-N heapsort  Memory: 26kB
+        ->  Bitmap Heap Scan on history  (cost=5.44..272.09 rows=100 width=16) (actual time=0.052..0.130 rows=100 loops=1)
+              Recheck Cond: ((owner_id = 42) AND (deleted_at IS NULL))
+              Heap Blocks: exact=100
+              ->  Bitmap Index Scan on ix_diagnoses_owner_keyset  (cost=0.00..5.42 rows=100 width=0) (actual time=0.041..0.041 rows=100 loops=1)
+                    Index Cond: ((owner_id = 42) AND (deleted_at IS NULL))
+Planning Time: 0.316 ms
+Execution Time: 0.216 ms
+pgbench (16.15)
+transaction type: /tmp/history.sql
+scaling factor: 1
+query mode: simple
+number of clients: 1
+number of threads: 1
+maximum number of tries: 1
+number of transactions per client: 500
+number of transactions actually processed: 500/500
+number of failed transactions: 0 (0.000%)
+latency average = 0.596 ms
+initial connection time = 2.539 ms
+tps = 1676.963221 (without initial connection time)
+pgbench (16.15)
+transaction type: /tmp/history.sql
+scaling factor: 1
+query mode: simple
+number of clients: 8
+number of threads: 1
+maximum number of tries: 1
+number of transactions per client: 500
+number of transactions actually processed: 4000/4000
+number of failed transactions: 0 (0.000%)
+latency average = 0.827 ms
+initial connection time = 16.547 ms
+tps = 9668.888900 (without initial connection time)
+pgbench (16.15)
+transaction type: /tmp/history.sql
+scaling factor: 1
+query mode: simple
+number of clients: 32
+number of threads: 1
+maximum number of tries: 1
+number of transactions per client: 500
+number of transactions actually processed: 16000/16000
+number of failed transactions: 0 (0.000%)
+latency average = 1.183 ms
+initial connection time = 65.574 ms
+tps = 27055.499284 (without initial connection time)
+rows=120500

@@ -1,0 +1,7 @@
+test_finalization_serializes_with_activation_and_keeps_snapshot (services.diagnosis.tests.test_policy_concurrency_pg.TestPolicyConcurrencyPostgres.test_finalization_serializes_with_activation_and_keeps_snapshot) ... ok
+test_finalization_serializes_with_retirement_and_keeps_snapshot (services.diagnosis.tests.test_policy_concurrency_pg.TestPolicyConcurrencyPostgres.test_finalization_serializes_with_retirement_and_keeps_snapshot) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.497s
+
+OK

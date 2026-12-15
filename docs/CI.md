@@ -61,3 +61,7 @@ Esta CI verifica base técnica, contratos e inventario; no acredita autenticaci�
 
 
 El correctivo de Identity añade la etapa obligatoria `identity-integration` a las 14 etapas originales (15 en total). `backend` ejecuta también las pruebas unitarias de Identity; `identity-integration` construye el servicio y comprueba tres procesos con PostgreSQL/Nginx desechables mediante `scripts/check_identity_integration.py`. Las ejecuciones remotas históricas citadas arriba no acreditan esta etapa nueva; su evidencia local está en [el correctivo](evidence/INCREMENTO-1-CORRECCION.md).
+
+## Entrega continua del frontend
+
+En pushes aprobados a main, GitHub Actions entrega el cliente estático en un artefacto identificado por commit e intento durante 14 días. Descargar y extraer el artefacto en un directorio vacío y verificar con `sha256sum -c frontend.tar.gz.sha256`. La promoción a EC2 permanece bajo control del operador. No se entrega en pull requests ni tras fallos.
