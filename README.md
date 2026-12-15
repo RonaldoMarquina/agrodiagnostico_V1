@@ -1,87 +1,63 @@
-# AgroDiagnóstico V1
+<div align="center">
 
-Plataforma web de apoyo para analizar fotografías. El piloto de modelo real se limita a hoja de papa previamente identificada por el usuario. Muestra una condición visual probable solo cuando la clase está validada y la evidencia es suficiente. En los demás casos devuelve **NO_CONCLUYENTE** y orienta al usuario para repetir la fotografía. No reemplaza una evaluación profesional.
+<img src="frontend/public/favicon.svg" width="56" height="56" alt="">
 
-> Estado: incrementos 0–3 implementados y verificados. El [ciclo de IA v1.4.3](docs/evidence/INCREMENTO-4-CIERRE-V1.4.3.md) terminó su evaluación EXTERNAL, pero el modelo fue rechazado para producción por fallos de F1, recall tardío y rechazo de sanas/otro cultivo. **G2 está cerrado como rechazado, G3 no fue promovido y el worker real permanece bloqueado.** Solo existe un perfil explícito de demostración que responde `NO_CONCLUYENTE`, sin cargar el modelo. Incremento 5 pendiente.
+# AgroDiagnóstico
 
-## Alcance del piloto G0 v1.2.0
+**Análisis de hojas de papa a partir de fotografías**
 
-| Entrada | Clases candidatas |
+[![Estado de integración continua](https://github.com/RonaldoMarquina/agrodiagnostico_V1/actions/workflows/application-ci.yml/badge.svg?branch=main)](https://github.com/RonaldoMarquina/agrodiagnostico_V1/actions/workflows/application-ci.yml)
+
+**[Abrir la aplicación](https://agrodiagnostico.tech/)** · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [Desarrollo local](#desarrollo-local)
+
+</div>
+
+[![Vista de la página de inicio de AgroDiagnóstico con la guía de fotografía y las etapas del análisis](docs/images/portada.png)](https://agrodiagnostico.tech/)
+
+AgroDiagnóstico ayuda a agricultores a reconocer indicios de **tizón temprano y tardío** en hojas de papa. El usuario sube una fotografía, sigue el análisis y consulta el resultado junto con recomendaciones del catálogo agrícola. Puede volver al historial para comparar sus observaciones.
+
+Cuando la imagen no aporta evidencia suficiente, la aplicación muestra **«No concluyente»** y orienta al usuario para repetir la toma. El resultado es orientativo y requiere criterio agronómico.
+
+## Arquitectura
+
+El usuario puede cerrar la página mientras se procesa la fotografía. El servicio de diagnóstico registra la solicitud, RabbitMQ distribuye el trabajo y el servicio de notificaciones avisa cuando el resultado está listo.
+
+| Componente | Responsabilidad |
 | --- | --- |
-| Hoja de papa identificada previamente por el usuario | Tizón temprano, tizón tardío o rancha |
+| [Aplicación web](frontend/) | React y TypeScript gestionan la captura, la cola local y el historial. |
+| [Identidad](services/identity/) | Verifica las cuentas y gestiona las sesiones y los permisos. |
+| [Diagnóstico](services/diagnosis/) | Guarda la imagen en almacenamiento privado y decide qué resultado publicar. |
+| [Inferencia](services/ai_inference/) | Ejecuta el modelo EfficientNet-B0 con PyTorch y devuelve la predicción. |
+| [Notificaciones](services/notification/) | Entrega avisos en la aplicación y gestiona los envíos por correo. |
 
-El piloto aprobado G0 v1.2.0 evalúa tizón temprano y tardío en una hoja de papa previamente identificada. Los siete códigos originales se conservan como historial. La interfaz declarará como soportadas únicamente las clases que superen los criterios definidos y aprobados por el responsable del proyecto antes del entrenamiento y la evaluación independiente. Gemini, voz, PWA y detección de plagas quedan como extensiones posteriores.
+Los cuatro servicios principales mantienen bases independientes en PostgreSQL. En producción, Cloudflare distribuye los recursos estáticos y Nginx dirige las solicitudes a los servicios en AWS EC2. Las fotografías se guardan en un contenedor privado de Cloudflare R2.
 
-## Arquitectura prevista
+[Diseño del sistema](docs/ARCHITECTURE.md) · [Contratos de API y eventos](contracts/) · [Despliegue](docs/adr/0022-despliegue-produccion-aws-ec2-cloudflare-r2.md) · [Decisiones técnicas](docs/adr/)
 
-- React + TypeScript para la interfaz de usuario y administración.
-- FastAPI, SQLAlchemy y Alembic para los servicios Identity, Diagnosis, AI Inference y Notification.
-- PostgreSQL para datos transaccionales, RabbitMQ para eventos, Redis para caché y almacenamiento compatible con S3 para imágenes privadas.
-- PyTorch para el modelo versionado; Docker Compose y Nginx para integración local.
-- Dominio real, Cloudflare, HTTPS con TLS hasta el origen y CDN para recursos estáticos en producción.
+## Pruebas
 
-## Organización
+Resultados del 14 de diciembre de 2026. Los ensayos locales se ejecutaron en contenedores aislados.
 
-```text
-agrodiagnostico_V1/
-├── AGENTS.md                 # instrucciones para agentes de desarrollo
-├── README.md                 # entrada al proyecto
-├── CONTRIBUTING.md           # colaboración y revisión
-├── docs/                     # diseño y procedimientos
-├── openspec/                 # requisitos vigentes y propuestas de cambio
-├── contracts/                # OpenAPI y esquemas de eventos versionados
-├── frontend/                 # aplicación React
-├── services/                 # identity, diagnosis, ai_inference, notification
-├── ml/                       # manifiestos, entrenamiento, evaluación y modelos
-├── infra/                    # proxy, contenedores, Cloudflare y observabilidad
-└── tests/                    # integración, E2E, seguridad, fallos y carga
-```
+| Entorno | Escenario | Resultado |
+| --- | --- | --- |
+| [Producción · k6](docs/evidence/k6-summary.json) | Pico de 100 usuarios virtuales durante 20 segundos | 14 695 solicitudes HTTP y 0 errores inesperados |
+| [Local · Nginx](docs/evidence/scale-local.txt) | Dos réplicas del frontend y dos de Identity | 480 respuestas correctas |
+| [Local · PostgreSQL](docs/evidence/scale-local.txt) | Lecturas y escrituras sintéticas con hasta 32 clientes | 20 500 transacciones confirmadas y 0 fallidas |
 
-Las carpetas opcionales pueden existir desde el inicio sin cargarse en el entorno principal. Los documentos de este paquete describen el diseño previsto; se actualizarán cuando el código y las pruebas lo confirmen.
+La prueba de producción cubrió navegación pública y consultas autenticadas con una sesión compartida. El percentil 95 fue de **1 310 ms en la API** y **354 ms en el recurso estático**, por encima de los objetivos internos de 500 y 300 ms. La prueba no midió la inferencia simultánea de fotografías.
 
-## Desarrollo por incrementos
+[Reproducir las pruebas](tests/load/) · [Integración y entrega continua](docs/CI.md) · [Ver ejecuciones en GitHub Actions](https://github.com/RonaldoMarquina/agrodiagnostico_V1/actions)
 
-0. Repositorio, entorno, contratos, CI e inventario de datos.
-1. Identidad, sesiones y autorización.
-2. Carga privada, diagnóstico, catálogo, estados e historial.
-3. Cola, outbox, worker provisional e idempotencia con prueba integral.
-4. Dataset, entrenamiento, evaluación y sustitución por modelo validado.
-5. Notificaciones, interfaz completa, observabilidad, pruebas, recuperación y despliegue con dominio, HTTPS y CDN.
+## Desarrollo local
 
-El worker provisional **no produce diagnósticos reales**. Los comandos comprobados del entorno técnico están en [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+<details>
+<summary><strong>Iniciar el entorno con Docker Compose</strong></summary>
 
-## Documentación
-
-| Documento | Tema |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | Reglas de trabajo para Codex y otros agentes |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Responsabilidades, datos y flujo asíncrono |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Incrementos y entorno de desarrollo |
-| [docs/TESTING.md](docs/TESTING.md) | Matriz de aceptación y medición |
-| [docs/SECURITY.md](docs/SECURITY.md) | Control de acceso, imágenes, secretos |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Dominio, Cloudflare, TLS, CDN y operación |
-| [docs/AI_MODEL.md](docs/AI_MODEL.md) | Dataset, evaluación, abstención y versiones |
-| [Integración frontend en modo demo](docs/FRONTEND_INTEGRACION_DEMO.md) | API disponible, estados, mensajes y criterios de integración visual |
-| [Archivo administrativo de IA](docs/operations/ai-cycle-archive.md) | Ciclos históricos y sustituidos del Incremento 4 |
-| [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md) | Inventario de contratos HTTP y eventos |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Flujo de propuestas, revisión y cierre |
-
-Los requisitos vigentes de los incrementos implementados están en `openspec/specs/`; los cambios nuevos se proponen en `openspec/changes/`. La fuente V1 entregada es [Definición Base del Proyecto – AgroDiagnóstico V1](docs/reference/Definicion_Base_AgroDiagnostico_V1_Limpia.docx), identificada por revisión y hash en la [reconciliación documental](docs/reference/RECONCILIACION-V1.md). Si hay discrepancias, detener el cambio y registrar la decisión antes de actualizar especificaciones, contratos y código.
-
-## Estado documental actual
-
-Los grupos 1–7 del [Incremento 0](openspec/changes/archive/2026-09-30-incremento-0-base-integrada/tasks.md) están cerrados: fuente reconciliada, ADR y [contratos verificables](contracts/README.md), 38/38 tareas. Al cierre del incremento 0 había ocho operaciones de salud implementadas y diecinueve de negocio contract-only. Compose integra las cuatro APIs técnicas, página React/Nginx, PostgreSQL, RabbitMQ, Redis y S3 privado. El inventario inicial y la CI de aplicación están verificados localmente; CI remota aprobada en la ejecución 36749372314. Ese era el alcance histórico del incremento 0; el estado posterior se detalla al final de esta sección. Véanse [incrementos](docs/Incrementos.md), [ADR de base](docs/adr/0001-incremento-0-base-tecnica.md), [ADR de interfaces](docs/adr/0002-interfaces-y-eventos-v1.md) y [evidencia documental](docs/evidence/INCREMENTO-0-GRUPO-1.md).
-
-La [versión legible de la fuente](docs/reference/Definicion_Base_AgroDiagnostico_V1_Limpia.md) conserva el documento de origen. Sus ejemplos, alternativas y diferencias se interpretan mediante la reconciliación; no prueban capacidades implementadas.
-
-Validación de contratos: `bash scripts/check_contracts.sh` (Python 3.12, venv efímero y lock con hashes). [Evidencia del grupo 2](docs/evidence/INCREMENTO-0-GRUPO-2.md).
-
-Persistencia local: [operación y límites](docs/PERSISTENCE.md). Aceptación: `python3 scripts/check_persistence.py`. [Evidencia del grupo 3](docs/evidence/INCREMENTO-0-GRUPO-3.md).
-
-
-## Entorno técnico local
+Se necesitan Git, Python 3.12 y Docker con Compose. Para preparar el entorno base desde una copia nueva, ejecuta lo siguiente.
 
 ```bash
+git clone https://github.com/RonaldoMarquina/agrodiagnostico_V1.git
+cd agrodiagnostico_V1
 test -f .env || cp .env.example .env
 python3 scripts/prepare_local.py
 docker compose config --quiet
@@ -89,17 +65,31 @@ docker compose build
 docker compose up -d --wait --wait-timeout 180
 ```
 
-Abrir `http://127.0.0.1:8080`. Solo se ofrece la página técnica, sin carga o diagnósticos. Verifica LOCAL_UID/GID y configuración en [DEVELOPMENT](docs/DEVELOPMENT.md). Parada conservando datos: `docker compose down`. Aceptación aislada: `python3 scripts/check_environment.py`. [Evidencia del grupo4](docs/evidence/INCREMENTO-0-GRUPO-4.md).
+Abre [localhost en el puerto 8080](http://127.0.0.1:8080). Para detener los servicios y conservar los volúmenes, ejecuta `docker compose down`.
 
-Inventario del dataset: [fuentes, cantidades, taxonomía y límites](ml/manifests/README.md). Verificación: `bash scripts/check_dataset.sh`. El lote privado PlantVillage v1.2.0 pasó G1 y se usó en entrenamiento y evaluación documentados; las otras fuentes siguen pendientes. Papa sana fue admitida como estrato técnico de rechazo en [G1 v1.3.1](docs/evidence/INCREMENTO-4-G1-V1.3.1-ADMISION.md); su rechazo **falló** en el [TEST v1.3.2](docs/evidence/INCREMENTO-4-TEST-V1.3.2-UNICO.md).
+El arranque base no incluye los pesos privados del modelo de producción. Consulta la [guía de desarrollo](docs/DEVELOPMENT.md) para revisar perfiles y requisitos.
 
-CI de aplicación: [workflow y reproducción local](docs/CI.md), con `bash scripts/prepare_ci.sh` y `python3 scripts/run_ci.py`. [Evidencia del grupo 6](docs/evidence/INCREMENTO-0-GRUPO-6.md).
+</details>
 
-Aceptación integrada local del grupo 7: 7.1–7.4 verificadas, incluida la CI remota. [Evidencia](docs/evidence/INCREMENTO-0-GRUPO-7.md). Los cinco deltas ya están sincronizados y el cambio se encuentra archivado.
+<details>
+<summary><strong>Consultar el esquema de datos y las migraciones</strong></summary>
 
-Historial de corrección: [primera ejecución fallida 36743640034](https://github.com/RonaldoMarquina/agrodiagnostico_V1/actions/runs/36743640034). [Evidencia](docs/evidence/INCREMENTO-0-GRUPO-7-REMOTO.md).
+El [script de inicialización](infra/postgres/bootstrap.py) prepara las bases y los roles. Cada servicio mantiene sus propias migraciones Alembic.
 
-Cierre de tareas del Incremento 0: [Application CI aprobada](https://github.com/RonaldoMarquina/agrodiagnostico_V1/actions/runs/36749372314) sobre `97472b1`. [Evidencia remota](docs/evidence/INCREMENTO-0-GRUPO-7-REMOTO.md). Los cinco deltas se sincronizaron y el cambio se archivó el 2026-09-30.
+- [Identidad](services/identity/migrations/versions/)
+- [Diagnóstico](services/diagnosis/migrations/versions/) y [catálogo inicial](services/diagnosis/app/catalog_seed.py)
+- [Inferencia](services/ai_inference/migrations/versions/)
+- [Notificaciones](services/notification/migrations/versions/)
 
+</details>
 
-Estado posterior del Incremento 1: Identity implementa las 12 operaciones de negocio; la revisión posterior al archivo exigió un correctivo de claves, Origin/CSRF, auditoría y evidencia multi-instancia. El estado vigente y sus límites están en [INCREMENTO-1-CORRECCION](docs/evidence/INCREMENTO-1-CORRECCION.md). Las referencias previas al Incremento 0 son históricas. Diagnosis implementa los incrementos 2 y 3. El Incremento 4 conserva como historia el [bundle piloto v1.2.0](docs/evidence/INCREMENTO-4-APROBACION-G2-PILOTO.md), el [catálogo revisado](docs/evidence/INCREMENTO-4-CATALOGO-PILOTO-V1.md) y los ciclos correctivos posteriores. El ciclo final v1.4.3 quedó [cerrado sin aprobación de producción](docs/evidence/INCREMENTO-4-CIERRE-V1.4.3.md): validación interna superada, evaluación EXTERNAL fallida, G2 rechazado y G3 no promovido. El cambio original conserva 9.1 y 9.4 abiertos porque exigían un release real aprobado; no se ocultan ni se reinterpretan como cumplidos. El incremento 5 permanece separado.
+<details>
+<summary><strong>Explorar especificaciones, seguridad e historial</strong></summary>
+
+- [Requisitos funcionales](openspec/specs/) y [cambios de diseño](openspec/changes/)
+- [Seguridad y protección de imágenes](docs/SECURITY.md)
+- [Evaluación del modelo](docs/AI_MODEL.md) y [registro de evidencias](docs/evidence/)
+- [Historial de incrementos](docs/Incrementos.md) y [documentación original](https://github.com/RonaldoMarquina/agrodiagnostico_V1/blob/053f79651bf903023b8dfe405a22f5c7b12c7059/README.md)
+- [Guía de contribución](CONTRIBUTING.md)
+
+</details>
