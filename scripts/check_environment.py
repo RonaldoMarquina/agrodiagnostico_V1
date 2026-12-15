@@ -37,7 +37,7 @@ def main():
             output=r.stdout+r.stderr
             evidence.record(output, secrets)
             for secret in secrets:
-                if secret in output:
+                if secret and secret in output:
                     raise RuntimeError('Secret in command output (suppressed)')
             if r.returncode!=expected:
                 print(output[-6500:],flush=True)

@@ -15,6 +15,7 @@ import pika
 import psycopg
 
 SERVICES = ['identity', 'diagnosis', 'ai_inference', 'notification']
+IDENTITY_HEAD = 'identity_0007'
 BUCKET = os.environ['S3_BUCKET']
 KEY = 'acceptance/group4-synthetic.txt'
 BODY = b'agro-group4-persistence-only'
@@ -79,7 +80,7 @@ def database():
 
 def seed():
     with database() as db:
-        assert db.execute('SELECT version_num FROM alembic_version').fetchone() == ('identity_0003',)
+        assert db.execute('SELECT version_num FROM alembic_version').fetchone() == (IDENTITY_HEAD,)
     client=s3('diagnosis')
     client.put_object(Bucket=BUCKET,Key=KEY,Body=BODY)
     assert client.get_object(Bucket=BUCKET,Key=KEY)['Body'].read() == BODY
@@ -111,7 +112,7 @@ def seed():
 
 def recover():
     with database() as db:
-        assert db.execute('SELECT version_num FROM alembic_version').fetchone() == ('identity_0003',)
+        assert db.execute('SELECT version_num FROM alembic_version').fetchone() == (IDENTITY_HEAD,)
     client=s3('diagnosis');data=client.get_object(Bucket=BUCKET,Key=KEY)['Body'].read()
     assert hashlib.sha256(data).digest() == hashlib.sha256(BODY).digest()
     with broker() as conn:
@@ -129,7 +130,7 @@ def revision(mode):
         elif mode=='revision-wrong':db.execute("UPDATE alembic_version SET version_num='wrong_head'")
         else:
             db.execute('DELETE FROM alembic_version')
-            db.execute("INSERT INTO alembic_version VALUES ('identity_0003')")
+            db.execute("INSERT INTO alembic_version VALUES (%s)", (IDENTITY_HEAD,))
 
 
 parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['health','postgres','s3','identity','seed','recover','revision-empty','revision-wrong','revision-restore'])

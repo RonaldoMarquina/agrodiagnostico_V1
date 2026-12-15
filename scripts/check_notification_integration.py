@@ -13,6 +13,8 @@ Verifies in an isolated disposable Compose project:
 - Zero secret leaks and strict disposable cleanup.
 """
 import argparse
+import hashlib
+import secrets as secure_random
 import json
 import os
 from pathlib import Path
@@ -137,6 +139,18 @@ def run_in_network_checks(proxy_url, identity_url, pg_host, rabbit_host, secrets
             body={"email": email, "password": "StrongPassword123!", "display_name": name},
         )
         assert st_r == 201, f"Register failed: {st_r} {prof}"
+        # The disposable Identity service logs delivery without sending email.
+        verification = secure_random.token_urlsafe(32)
+        with psycopg.connect(host=pg_host, dbname="identity", user="identity",
+                             password=(secrets / "identity_password").read_text().strip()) as conn:
+            updated = conn.execute(
+                "UPDATE email_verification_tokens SET token_hash=%s WHERE user_id=%s AND used_at IS NULL",
+                (hashlib.sha256(verification.encode()).hexdigest(), prof["id"]),
+            )
+            assert updated.rowcount == 1
+        verified, _, _ = http_json(f"{proxy_url}/api/v1/auth/verify-email",
+                                   method="POST", body={"token": verification})
+        assert verified == 200
         st_l, sess, _ = http_json(
             f"{proxy_url}/api/v1/auth/login",
             method="POST",

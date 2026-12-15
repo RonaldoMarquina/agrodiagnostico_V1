@@ -5,6 +5,7 @@ Only containers/network created by this invocation are removed. Never reads
 DB_HOST, development credentials or existing databases. No tokens are printed.
 """
 import concurrent.futures
+import hashlib
 from http.cookies import SimpleCookie
 import json
 import os
@@ -178,6 +179,16 @@ def main():
             user_id = registered[1]['id']
             assert sql(f"SELECT count(*) FROM audit_logs WHERE action='USER_REGISTERED' AND target_id='{user_id}' AND correlation_id='{registered[3]['X-Correlation-ID']}'") == '1'
 
+            # Exercise the real verification endpoint with a synthetic token in the disposable DB.
+            assert registered[1]['email_verified'] is False
+            verification = secrets.token_urlsafe(32)
+            verification_hash = hashlib.sha256(verification.encode()).hexdigest()
+            assert sql(f"UPDATE email_verification_tokens SET token_hash='{verification_hash}' "
+                       f"WHERE user_id='{uuid.UUID(user_id)}' AND used_at IS NULL") == 'UPDATE 1'
+            verified = request(proxy_port, '/api/v1/auth/verify-email', method='POST',
+                               payload={'token': verification})
+            assert verified[0] == 200
+
             def login(port=ports[0], password=PASSWORD):
                 result = request(port,'/api/v1/auth/login',method='POST',headers={'Origin':ORIGIN},
                                  payload={'email':email,'password':password})
@@ -226,7 +237,6 @@ def main():
             # Deliver a synthetic recovery credential via fixture SQL, never an HTTP backdoor.
             # Dispatch itself is exercised by the isolated unit test email adapter.
             recovery = secrets.token_urlsafe(32)
-            import hashlib
             digest = hashlib.sha256(recovery.encode()).hexdigest()
             sql(f"INSERT INTO password_recovery_tokens(id,user_id,token_hash,expires_at) VALUES ('{uuid.uuid4()}','{user_id}','{digest}',now()+interval '30 minutes')")
             result = request(ports[1],'/api/v1/auth/password-recovery/confirm',method='POST',
