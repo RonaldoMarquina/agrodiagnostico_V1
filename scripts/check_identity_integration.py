@@ -140,7 +140,7 @@ def main():
             ports = []
             for suffix in ['a','b','c']:
                 name = tag+'-'+suffix; containers.append(name)
-                run(['docker','run','-d','--name',name,'--network-alias','identity-'+suffix,
+                run(['docker','run','-d','--name',name,'--network-alias','identity',
                      '-p','127.0.0.1::8000',*common,image])
                 port = int(run(['docker','port',name,'8000/tcp']).rsplit(':',1)[1]); ports.append(port)
                 for _ in range(60):
@@ -152,11 +152,8 @@ def main():
                     time.sleep(.5)
                 else:
                     raise RuntimeError('Disposable Identity not ready')
-            # Exercise the repo's actual proxy locations against a three-server upstream.
-            conf = (ROOT/'infra/nginx/default.conf').read_text().replace('server identity:8000;',
-                  'server identity-a:8000;\n    server identity-b:8000;\n    server identity-c:8000;').replace(
-                  'server diagnosis:8000;', 'server identity-a:8000;')
-            (directory/'nginx.conf').write_text(conf)
+            # Docker DNS returns all three replicas for the same service name.
+            (directory/'nginx.conf').write_text((ROOT/'infra/nginx/default.conf').read_text())
             proxy = tag+'-proxy'; containers.append(proxy)
             run(['docker','run','-d','--name',proxy,'--network',network,'-p','127.0.0.1::8080',
                  '--mount',f'type=bind,src={directory}/nginx.conf,dst=/etc/nginx/conf.d/default.conf,readonly',proxy_image])
@@ -164,7 +161,13 @@ def main():
             last_status = None
             for _ in range(80):
                 try:
-                    last_status, _, _, _ = request(proxy_port,'/api/v1/profile')
+                    # A transient Nginx 502 during DNS startup has an HTML body.
+                    try:
+                        with urllib.request.urlopen(f'http://127.0.0.1:{proxy_port}/api/v1/profile', timeout=3) as res:
+                            last_status = res.status
+                    except urllib.error.HTTPError as error:
+                        last_status = error.code
+                        error.close()
                     if last_status == 401:
                         break
                 except (OSError, urllib.error.URLError) as exc:
